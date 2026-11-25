@@ -1,0 +1,5 @@
+﻿Nhóm,Giá trị,N,Recall,Precision
+gender,M,3008,0.573,0.294
+gender,F,2488,0.551,0.343
+disability,N,4943,0.541,0.294
+disability,Y,553,0.682,0.421

@@ -1,0 +1,7 @@
+﻿Kiểm tra,Kết quả
+Không dùng final_result làm đặc trưng,Đạt
+Không dùng date_unregistration làm đặc trưng,Đạt
+Loại sinh viên hủy đăng ký trước hoặc tại mốc D,Đạt
+Bài banked có date_submitted>D (tổng các D): 0 dòng → đã loại,Đạt
+Scaler/Encoder chỉ fit trên tập train (Pipeline),Đạt
+K-Means chỉ fit trên tập train,Đạt

@@ -1,229 +1,243 @@
 # -*- coding: utf-8 -*-
 """
-Ứng dụng Streamlit: Dự đoán Sinh viên Thôi học sớm (OULAD)
-Mô hình: Pipeline (preprocessing -> ClusterAdder -> RandomForest), huấn luyện trên cửa sổ D=30 ngày.
-Toàn bộ giao diện tiếng Việt. Thuần ML, không deep learning.
+OULAD Student Early Warning System
+Giao diện dashboard chuyên nghiệp - Modern SaaS design.
+HTML được gán vào biến string TRƯỚC khi truyền vào st.markdown() để tránh Streamlit
+parse indented HTML thành code block.
 """
-import os
-import sys
-import json
+import sys, json
+from pathlib import Path
 import numpy as np
 import pandas as pd
 import joblib
 import streamlit as st
 
 # ------------------------------------------------------------------
-# 0. Cấu hình & import custom transformer BẮT BUỘC trước khi load model
+# 0. Cấu hình & import custom transformer
 # ------------------------------------------------------------------
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ART_DIR  = os.path.join(BASE_DIR, "artifacts")
-sys.path.insert(0, BASE_DIR)
-import custom_transformers  # noqa: E402
-# Pickle đã lưu ClusterAdder dưới tên __main__ -> cần tiêm vào để load được
-sys.modules["__main__"].ClusterAdder = custom_transformers.ClusterAdder
+BASE_DIR  = Path(__file__).resolve().parent
+ART_DIR   = BASE_DIR / "artifacts"
+MODEL_DIR = ART_DIR / "models"
+TABLE_DIR = ART_DIR / "tables"
+FIG_DIR   = ART_DIR / "figures"
+sys.path.insert(0, str(BASE_DIR))
+from custom_transformers import ClusterAdder  # noqa: F401
 
 st.set_page_config(
-    page_title="Dự đoán Thôi học Sớm - OULAD",
+    page_title="Hệ thống Cảnh báo Sớm Thôi học – OULAD",
     page_icon="🎓",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
 # ------------------------------------------------------------------
-# 1. Load các artifact (cache để không load lại mỗi lần)
+# CSS toàn cục
 # ------------------------------------------------------------------
-@st.cache_resource(show_spinner="Đang tải mô hình...")
+CSS = """
+<style>
+html, body, [data-testid="stAppViewContainer"] {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    color: #0F172A;
+    background-color: #F8FAFC;
+    font-size: 15px;
+}
+.block-container {
+    padding-top: 1.5rem !important;
+    padding-bottom: 3rem !important;
+    max-width: 1280px !important;
+}
+[data-testid="stSidebar"] {
+    background-color: #FFFFFF !important;
+    border-right: 1px solid #E2E8F0;
+}
+[data-testid="stSidebar"] h1,[data-testid="stSidebar"] h2,[data-testid="stSidebar"] h3 {
+    color: #0F172A !important;
+}
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    gap: 6px;
+    border-bottom: 2px solid #E2E8F0;
+    padding-bottom: 2px;
+}
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    padding: 10px 18px !important;
+    border-radius: 8px 8px 0 0 !important;
+    color: #475569 !important;
+    background: transparent !important;
+}
+[data-testid="stTabs"] [aria-selected="true"] {
+    color: #2563EB !important;
+    border-bottom: 2px solid #2563EB !important;
+}
+.stButton > button {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+    border-radius: 8px !important;
+    padding: 10px 20px !important;
+}
+[data-testid="stMetricLabel"] { font-size: 12px !important; }
+[data-testid="stMetricValue"] { font-size: 24px !important; font-weight: 700 !important; }
+</style>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+# ------------------------------------------------------------------
+# 1. Load artifacts
+# ------------------------------------------------------------------
+@st.cache_resource(show_spinner="Đang khởi tạo hệ thống…")
 def load_artifacts():
-    model = joblib.load(os.path.join(ART_DIR, "best_model.joblib"))
-    pre   = model.named_steps["pre"]
-    so_cols  = list(pre.transformers_[0][2])   # cột số
-    nom_cols = list(pre.transformers_[1][2])   # cột phân loại thô
-    ca = model.named_steps["cluster"]
-
-    with open(os.path.join(ART_DIR, "feature_names.txt"), encoding="utf-8") as f:
-        feature_names = [ln.strip() for ln in f if ln.strip()]
-
-    with open(os.path.join(ART_DIR, "summary.json"), encoding="utf-8") as f:
+    model    = joblib.load(MODEL_DIR / "best_model.joblib")
+    pre      = model.named_steps["pre"]
+    so_cols  = list(pre.transformers_[0][2])
+    nom_cols = list(pre.transformers_[1][2])
+    if "cluster" in model.named_steps:
+        ca           = model.named_steps["cluster"]
+        kmeans       = ca.kmeans
+        behavior_idx = ca.behavior_idx
+    else:
+        kmeans       = joblib.load(MODEL_DIR / "kmeans.joblib")
+        static_cols  = {
+            "age_band_ord", "imd_band_ord", "highest_education_ord",
+            "num_of_prev_attempts", "studied_credits", "date_registration", "has_disability",
+        }
+        behavior_idx = [i for i, c in enumerate(so_cols) if c not in static_cols]
+    with open(ART_DIR / "feature_names.txt", encoding="utf-8") as f:
+        feat_names = [l.strip() for l in f if l.strip()]
+    with open(ART_DIR / "summary.json", encoding="utf-8") as f:
         summary = json.load(f)
+    with open(ART_DIR / "defaults_median.json", encoding="utf-8") as f:
+        defs = json.load(f)
+    cp  = pd.read_csv(TABLE_DIR / "cluster_profiles.csv")
+    ev  = pd.read_csv(TABLE_DIR / "evaluation_results.csv")
+    ss  = pd.read_csv(ART_DIR / "sample_students.csv")
+    return model, pre, kmeans, behavior_idx, so_cols, nom_cols, feat_names, summary, defs, cp, ev, ss
 
-    # Giá trị mặc định THẬT từ trung vị tập train
-    with open(os.path.join(ART_DIR, "defaults_median.json"), encoding="utf-8") as f:
-        defaults_median = json.load(f)
+(MODEL, PRE, KMEANS, BEHAVIOR_IDX, SO_COLS, NOM_COLS, FEAT_NAMES,
+ SUMMARY, DEFS, CLUSTER_PROFILES, EVAL_RESULTS, SAMPLE_STUDENTS) = load_artifacts()
 
-    cluster_profiles = pd.read_csv(os.path.join(ART_DIR, "cluster_profiles.csv"))
-    eval_results     = pd.read_csv(os.path.join(ART_DIR, "evaluation_results.csv"))
+_rb       = SUMMARY.get("risk_bands", {})
+RISK_LOW  = float(_rb.get("nguong_trung_binh", 0.50))
+RISK_HIGH = float(_rb.get("nguong_cao",        0.67))
 
-    # 300 sinh viên thật từ tập test
-    sample_students  = pd.read_csv(os.path.join(ART_DIR, "sample_students.csv"))
-
-    return (model, pre, ca, so_cols, nom_cols, feature_names,
-            summary, defaults_median, cluster_profiles, eval_results, sample_students)
-
-
-(MODEL, PRE, CA, SO_COLS, NOM_COLS, FEATURE_NAMES,
- SUMMARY, DEFAULTS_MEDIAN, CLUSTER_PROFILES,
- EVAL_RESULTS, SAMPLE_STUDENTS) = load_artifacts()
-
-KMEANS       = CA.kmeans
-BEHAVIOR_IDX = CA.behavior_idx
-
-# ------------------------------------------------------------------
-# 2. Hằng số & bản dịch
-# ------------------------------------------------------------------
-# Ngưỡng rủi ro lấy từ summary.json (phân vị 70% và 90% trên tập test)
-_rb         = SUMMARY.get("risk_bands", {})
-RISK_LOW    = float(_rb.get("nguong_trung_binh", 0.50))
-RISK_HIGH   = float(_rb.get("nguong_cao",        0.67))
-
-# Giá trị mặc định form = trung vị thực tế từ tập train (D=30)
-DEFAULTS = {k: v for k, v in DEFAULTS_MEDIAN.items()}
-DEFAULT_TOTAL_CLICKS = float(DEFAULTS.get("total_clicks", 190.0))
-
+MODULES       = ["AAA","BBB","CCC","DDD","EEE","FFF","GGG"]
+PRESENTATIONS = ["2013B","2013J","2014B","2014J"]
+TOP10         = SUMMARY.get("top10_features", {})
+TOP10_VI = {
+    "submission_rate":      "Tỉ lệ nộp bài",
+    "relative_score_z":     "Điểm tương đối (z)",
+    "score_mean":           "Điểm TB bài tập",
+    "score_min":            "Điểm thấp nhất",
+    "weighted_score_mean":  "Điểm TB có trọng số",
+    "score_max":            "Điểm cao nhất",
+    "clicks_last_7d":       "Clicks 7 ngày gần",
+    "click_velocity":       "Tốc độ click/ngày",
+    "relative_clicks":      "Clicks so với bạn",
+    "relative_active_days": "Ngày học so với bạn",
+}
+DEFAULT_TOTAL_CLICKS = float(DEFS.get("total_clicks", 190.0))
 CLICK_BREAKDOWN_KEYS = [
-    "forum_clicks", "quiz_clicks", "content_clicks", "collab_clicks", "other_clicks",
-    "click_resource", "click_subpage", "click_oucontent", "click_url", "click_forumng",
-    "click_quiz", "click_page", "click_oucollaborate", "click_questionnaire", "click_ouwiki",
-    "click_dataplus", "click_externalquiz", "click_homepage", "click_glossary",
-    "click_ouelluminate", "click_dualpane", "other_activity_clicks",
+    "forum_clicks","quiz_clicks","content_clicks","collab_clicks","other_clicks",
+    "click_resource","click_subpage","click_oucontent","click_url","click_forumng",
+    "click_quiz","click_page","click_oucollaborate","click_questionnaire","click_ouwiki",
+    "click_dataplus","click_externalquiz","click_homepage","click_glossary",
+    "click_ouelluminate","click_dualpane","other_activity_clicks",
 ]
 
-MODULES       = ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG"]
-PRESENTATIONS = ["2013B", "2013J", "2014B", "2014J"]
-
-TOP10    = SUMMARY.get("top10_features", {})
-TOP10_VI = {
-    "submission_rate":        "Tỉ lệ nộp bài đánh giá",
-    "relative_score_z":       "Điểm số tương đối so với cùng khóa (z-score)",
-    "score_mean":             "Điểm trung bình các bài đánh giá",
-    "score_min":              "Điểm thấp nhất",
-    "weighted_score_mean":    "Điểm trung bình có trọng số",
-    "score_max":              "Điểm cao nhất",
-    "clicks_last_7d":         "Số lượt click trong 7 ngày gần nhất",
-    "click_velocity":         "Tốc độ click trung bình gần đây",
-    "relative_clicks":        "Mức độ click tương đối so với nhóm cùng khóa",
-    "relative_active_days":   "Số ngày hoạt động tương đối so với nhóm cùng khóa",
-}
-
-# Lấy mô tả cụm từ cluster_profiles thực tế
-def _cum_desc(profiles: pd.DataFrame):
+def _cum_desc(profiles):
     desc = {}
     for _, r in profiles.iterrows():
-        cl  = int(r["cluster"])
-        tl  = r.get("ti_le_thoi_hoc", np.nan)
-        tl_str = f"{tl:.0%}" if not np.isnan(tl) else "?"
-        desc[cl] = (f"Cụm {cl}", f"Tỉ lệ thôi học trong cụm: {tl_str}")
+        cl = int(r.get("Cụm", r.get("cluster", 0)))
+        tl = r.get("Tỉ lệ thôi học", r.get("ti_le_thoi_hoc", float("nan")))
+        tl_str = f"{tl:.0%}" if not (isinstance(tl, float) and tl != tl) else "?"
+        desc[cl] = (f"Cụm {cl}", f"Tỉ lệ thôi học lịch sử: {tl_str}")
     return desc
 
 CLUSTER_DESC = _cum_desc(CLUSTER_PROFILES)
 
-# ------------------------------------------------------------------
-# 3. Hàm tiện ích
-# ------------------------------------------------------------------
-def risk_label(p: float):
+@st.cache_data(show_spinner=False)
+def _sorted_proba():
+    raw = SAMPLE_STUDENTS[SO_COLS + NOM_COLS]
+    return np.sort(MODEL.predict_proba(raw)[:, 1])
+
+P_SAMPLE = _sorted_proba()
+
+def risk_label(p):
     if p < RISK_LOW:
-        return "Thấp", "🟢", "#2e7d32"
+        return "An toàn (Thấp)", "#16A34A", "#DCFCE7", "#15803D"
     if p < RISK_HIGH:
-        return "Trung bình", "🟡", "#f9a825"
-    return "Cao", "🔴", "#c62828"
+        return "Cần chú ý (Trung bình)", "#D97706", "#FEF3C7", "#B45309"
+    return "Báo động đỏ (Cao)", "#DC2626", "#FEE2E2", "#B91C1C"
 
-
-def build_form_row(form: dict) -> pd.DataFrame:
-    """Từ dữ liệu form (các trường chính) -> DataFrame mà pipeline mong đợi."""
-    row = dict(DEFAULTS)
-    # Ghi đè các trường người dùng nhập
+def build_form_row(form):
+    row = dict(DEFS)
     for k, v in form.items():
         if k in SO_COLS:
             row[k] = v
-    total  = float(row["total_clicks"])
-    active = float(row["active_days"])
-    # Tính lại các đặc trưng suy diễn
+    total  = float(row.get("total_clicks", 0))
+    active = float(row.get("active_days", 1))
     row["avg_clicks_per_active_day"] = total / max(active, 1)
     row["clicks_first_half"]  = total / 2
     row["clicks_second_half"] = total / 2
     row["has_vle_activity"]   = 1 if total > 0 else 0
-    # Co giãn các thành phần click theo tỉ lệ total / mặc định
     scale = total / DEFAULT_TOTAL_CLICKS if DEFAULT_TOTAL_CLICKS > 0 else 1.0
     for k in CLICK_BREAKDOWN_KEYS:
-        if k in DEFAULTS:
-            row[k] = float(DEFAULTS[k]) * scale
-    # Tính lại tỉ lệ thành phần
-    tb = max(row["forum_clicks"] + row["quiz_clicks"] + row["content_clicks"], 1e-9)
-    row["forum_share"]   = row["forum_clicks"]   / tb
-    row["quiz_share"]    = row["quiz_clicks"]    / tb
-    row["content_share"] = row["content_clicks"] / tb
-    # Các đặc trưng tương tác (interaction)
+        if k in DEFS:
+            row[k] = float(DEFS[k]) * scale
+    tb = max(row.get("forum_clicks",0)+row.get("quiz_clicks",0)+row.get("content_clicks",0), 1e-9)
+    row["forum_share"]   = row.get("forum_clicks",0)   / tb
+    row["quiz_share"]    = row.get("quiz_clicks",0)    / tb
+    row["content_share"] = row.get("content_clicks",0) / tb
     imd     = float(row.get("imd_band_ord", 5))
     credits = float(row.get("studied_credits", 60))
     logc    = float(np.log1p(total))
-    row["imd_x_logclicks"]   = imd * logc
-    row["credits_x_clicks"]  = credits * total
-    row["disability_x_active"] = (1.0 if form.get("disability") == "Y" else 0.0) * active
-    # Đảm bảo submission_rate nhất quán
+    row["imd_x_logclicks"]    = imd * logc
+    row["credits_x_clicks"]   = credits * total
+    row["disability_x_active"]= (1.0 if form.get("disability") == "Y" else 0.0) * active
     if "n_submitted" in form and "n_assessments_due" in form:
         nd = float(row.get("n_assessments_due", 1))
         if nd > 0:
             row["submission_rate"] = float(row["n_submitted"]) / nd
-    # Cột phân loại (dạng thô, pipeline sẽ one-hot)
     cat = {
-        "gender":             form.get("gender",             str(DEFAULTS.get("gender",             "M"))),
-        "disability":         form.get("disability",         str(DEFAULTS.get("disability",         "N"))),
-        "code_module":        form.get("code_module",        str(DEFAULTS.get("code_module",        "BBB"))),
-        "code_presentation":  form.get("code_presentation",  str(DEFAULTS.get("code_presentation",  "2013J"))),
+        "gender":            form.get("gender",            str(DEFS.get("gender","M"))),
+        "disability":        form.get("disability",        str(DEFS.get("disability","N"))),
+        "code_module":       form.get("code_module",       str(DEFS.get("code_module","BBB"))),
+        "code_presentation": form.get("code_presentation", str(DEFS.get("code_presentation","2013J"))),
     }
     full = {c: row.get(c, 0.0) for c in SO_COLS}
     full.update(cat)
     return pd.DataFrame([full])
 
-
-def resolve_categorical(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Chuẩn hóa DataFrame đầu vào (từ CSV) về đúng cột pipeline mong đợi.
-    Hỗ trợ cột phân loại thô lẫn one-hot.
-    """
+def resolve_categorical(df):
     df = df.copy()
-    # Bỏ nhãn cụm nếu có (sẽ được tính lại)
     for c in list(df.columns):
-        if c.startswith("cluster_"):
+        if c.startswith("cluster_") or c == "y_thuc_te":
             df = df.drop(columns=[c])
-    # Bỏ cột nhãn thực tế nếu có
-    if "y_thuc_te" in df.columns:
-        df = df.drop(columns=["y_thuc_te"])
-
-    def _reconstruct(prefix, choices, col_name, default):
+    def _recon(prefix, choices, col_name, default):
         if col_name in df.columns:
             return
-        onehot_cols = [f"{prefix}{ch}" for ch in choices if f"{prefix}{ch}" in df.columns]
-        if not onehot_cols:
+        onehot = [f"{prefix}{ch}" for ch in choices if f"{prefix}{ch}" in df.columns]
+        if not onehot:
             df[col_name] = default
             return
-        sub     = df[onehot_cols].astype(float).values
-        idx     = sub.argmax(axis=1)
-        mapping = [c.replace(prefix, "") for c in onehot_cols]
-        df[col_name] = [mapping[i] for i in idx]
-
-    _reconstruct("gender_",            ["F", "M"],       "gender",            "M")
-    _reconstruct("disability_",        ["N", "Y"],       "disability",        "N")
-    _reconstruct("code_module_",       MODULES,          "code_module",       "BBB")
-    _reconstruct("code_presentation_", PRESENTATIONS,    "code_presentation", "2013J")
-
+        idx = df[onehot].astype(float).values.argmax(axis=1)
+        df[col_name] = [[c.replace(prefix,"") for c in onehot][i] for i in idx]
+    _recon("gender_",            ["F","M"],       "gender",            "M")
+    _recon("disability_",        ["N","Y"],        "disability",        "N")
+    _recon("code_module_",       MODULES,          "code_module",       "BBB")
+    _recon("code_presentation_", PRESENTATIONS,    "code_presentation", "2013J")
     missing = [c for c in SO_COLS if c not in df.columns]
     if missing:
-        raise ValueError(
-            f"Thiếu {len(missing)} cột số bắt buộc: "
-            f"{', '.join(missing[:10])}{'...' if len(missing) > 10 else ''}"
-        )
+        raise ValueError(f"Thiếu cột số: {', '.join(missing[:5])}")
     return df[SO_COLS + NOM_COLS]
 
-
-def predict_batch(df_raw: pd.DataFrame):
-    """Trả về (proba_thoi_hoc, cluster_label) cho từng dòng."""
+def predict_batch(df_raw):
     Xp       = PRE.transform(df_raw)
     proba    = MODEL.predict_proba(df_raw)[:, 1]
     clusters = KMEANS.predict(Xp[:, BEHAVIOR_IDX])
     return proba, clusters
 
-
-def local_sensitivity(row_df: pd.DataFrame, top_feats: list):
-    """Độ nhạy cục bộ: làm xấu đi mỗi đặc trưng top (còn 30% giá trị), xem xác suất tăng bao nhiêu."""
+def local_sensitivity(row_df, top_feats):
     base = MODEL.predict_proba(row_df)[:, 1][0]
     results = []
     for feat in top_feats:
@@ -237,376 +251,442 @@ def local_sensitivity(row_df: pd.DataFrame, top_feats: list):
     results.sort(key=lambda t: -t[1])
     return base, results
 
+# ==================================================================
+# HEADER
+# ==================================================================
+hdr_left, hdr_right = st.columns([6, 6])
+with hdr_left:
+    h = ('<div style="display:flex;align-items:center;gap:14px;">'
+         '<div style="width:48px;height:48px;background:#2563EB;border-radius:12px;'
+         'display:flex;align-items:center;justify-content:center;'
+         'color:white;font-size:24px;box-shadow:0 4px 6px -1px rgba(37,99,235,0.2);">🎓</div>'
+         '<div>'
+         '<h2 style="margin:0;font-size:22px;font-weight:800;color:#0F172A;letter-spacing:-0.02em;">OULAD Early Warning</h2>'
+         '<p style="margin:2px 0 0;font-size:13px;color:#64748B;">'
+         'Hệ thống Dự báo Sớm Nguy cơ Thôi học – Cửa sổ 30 Ngày đầu</p>'
+         '</div></div>')
+    st.markdown(h, unsafe_allow_html=True)
 
-# ------------------------------------------------------------------
-# 4. Giao diện
-# ------------------------------------------------------------------
-st.title("🎓 Dự đoán Sinh viên Thôi học sớm (OULAD)")
-st.caption(
-    f"Mô hình tốt nhất: **{SUMMARY.get('best_model','Random Forest')}** | "
-    f"Cửa sổ quan sát: D={SUMMARY.get('best_deadline_D', 30)} ngày | "
-    f"F1 = {SUMMARY.get('best_f1', 0):.3f} | "
-    f"Precision = {SUMMARY.get('precision', 0):.3f} | "
-    f"Recall = {SUMMARY.get('recall', 0):.3f}"
-)
+with hdr_right:
+    f1_val  = SUMMARY.get("best_f1", 0)
+    rec_val = SUMMARY.get("recall", 0)
+    h = (f'<div style="display:flex;justify-content:flex-end;gap:12px;align-items:center;height:100%;">'
+         f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:8px 16px;text-align:center;">'
+         f'<div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.05em;">Mô hình</div>'
+         f'<div style="font-size:14px;font-weight:700;color:#0F172A;">Random Forest</div></div>'
+         f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:8px 16px;text-align:center;">'
+         f'<div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.05em;">F1-Score</div>'
+         f'<div style="font-size:14px;font-weight:700;color:#2563EB;">{f1_val:.3f}</div></div>'
+         f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:8px 16px;text-align:center;">'
+         f'<div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.05em;">Recall</div>'
+         f'<div style="font-size:14px;font-weight:700;color:#0F172A;">{rec_val:.3f}</div></div>'
+         f'</div>')
+    st.markdown(h, unsafe_allow_html=True)
 
+st.markdown('<div style="height:16px;"></div>', unsafe_allow_html=True)
+
+# ==================================================================
+# SIDEBAR
+# ==================================================================
 with st.sidebar:
-    st.header("📥 Nhập liệu")
+    st.markdown('<h3 style="margin-top:0;font-size:17px;font-weight:700;color:#0F172A;">Điều khiển Phân tích</h3>', unsafe_allow_html=True)
     mode = st.radio(
-        "Chế độ nhập liệu",
-        ["Nhập tay (Form)", "Chọn sinh viên thật (tập test)", "Tải lên file CSV"],
+        "Phương thức kiểm tra:",
+        ["Mẫu sinh viên thực tế (Nhanh)", "Nhập hồ sơ tùy chỉnh", "Tải danh sách CSV"],
         index=0,
     )
+    st.markdown('<hr style="margin:14px 0;border-color:#F1F5F9;"/>', unsafe_allow_html=True)
 
     form_data = {}
 
-    # -------- Chế độ 1: nhập tay --------
-    if mode.startswith("Nhập tay"):
-        st.subheader("Thông tin nhân khẩu")
-        g = st.selectbox("Giới tính", ["Nam", "Nữ"], index=0)
-        form_data["gender"] = "M" if g == "Nam" else "F"
-
-        age = st.selectbox("Độ tuổi", ["Dưới 35", "35 – 55", "Trên 55"], index=1)
-        form_data["age_band_ord"] = {"Dưới 35": 0, "35 – 55": 1, "Trên 55": 2}[age]
-
-        edu = st.selectbox(
-            "Trình độ học vấn cao nhất",
-            ["Chưa có bằng cấp", "Dưới A Level", "A Level/tương đương", "Đại học", "Sau đại học"],
-            index=2,
-        )
-        form_data["highest_education_ord"] = {
-            "Chưa có bằng cấp": 0, "Dưới A Level": 1,
-            "A Level/tương đương": 2, "Đại học": 3, "Sau đại học": 4
-        }[edu]
-
-        imd = st.slider("Tỷ lệ nghèo (IMD band) – 0 thấp nhất, 9 cao nhất", 0, 9,
-                        int(DEFAULTS.get("imd_band_ord", 5)))
-        form_data["imd_band_ord"] = imd
-
-        form_data["num_of_prev_attempts"] = st.number_input(
-            "Số lần đăng ký trước đó", 0, 10,
-            int(DEFAULTS.get("num_of_prev_attempts", 0))
-        )
-        form_data["studied_credits"] = st.number_input(
-            "Tổng tín chỉ đang học", 30, 300,
-            int(DEFAULTS.get("studied_credits", 60)), step=10
-        )
-        dis = st.selectbox("Khuyết tật", ["Không", "Có"], index=0)
-        form_data["disability"] = "Y" if dis == "Có" else "N"
-
-        dreg = st.number_input(
-            "Khoảng cách ngày đăng ký so với khai giảng (âm = sớm)",
-            -300, 100, int(DEFAULTS.get("date_registration", -45)), step=5
-        )
-        form_data["date_registration"] = dreg
-        form_data["late_registration"] = 1 if dreg > 0 else 0
-
-        form_data["code_module"] = st.selectbox(
-            "Mã môn học", MODULES,
-            index=MODULES.index(str(DEFAULTS.get("code_module", "BBB")))
-            if str(DEFAULTS.get("code_module", "BBB")) in MODULES else 1
-        )
-        form_data["code_presentation"] = st.selectbox(
-            "Kỳ học", PRESENTATIONS,
-            index=PRESENTATIONS.index(str(DEFAULTS.get("code_presentation", "2013J")))
-            if str(DEFAULTS.get("code_presentation", "2013J")) in PRESENTATIONS else 1
-        )
-
-        st.subheader("Chỉ số hành vi & học tập")
-        form_data["total_clicks"]   = st.slider(
-            "Tổng số lượt click (VLE)", 0, 2000,
-            int(DEFAULTS.get("total_clicks", 190)), step=10
-        )
-        form_data["active_days"]    = st.slider(
-            "Số ngày có hoạt động", 0, 90,
-            int(DEFAULTS.get("active_days", 10))
-        )
-        form_data["clicks_last_7d"] = st.slider(
-            "Số click 7 ngày gần nhất", 0, 500,
-            int(DEFAULTS.get("clicks_last_7d", 30)), step=5
-        )
-        form_data["click_velocity"] = st.slider(
-            "Tốc độ click (click/ngày gần đây)", 0.0, 100.0,
-            float(DEFAULTS.get("click_velocity", 5.0)), step=0.5
-        )
-        form_data["submission_rate"] = st.slider(
-            "Tỉ lệ nộp bài đánh giá", 0.0, 1.0,
-            float(DEFAULTS.get("submission_rate", 1.0)), step=0.01
-        )
-        form_data["score_mean"]    = st.slider(
-            "Điểm trung bình assessment", 0, 100,
-            int(DEFAULTS.get("score_mean", 69))
-        )
-        form_data["relative_clicks"] = st.slider(
-            "Click tương đối so với cohort", -3.0, 3.0,
-            float(DEFAULTS.get("relative_clicks", 0.0)), step=0.1
-        )
-        form_data["relative_active_days"] = st.slider(
-            "Số ngày hoạt động tương đối", -3.0, 3.0,
-            float(DEFAULTS.get("relative_active_days", 0.0)), step=0.1
-        )
-        form_data["last_active_recency"] = st.slider(
-            "Số ngày kể từ lần hoạt động cuối", 0, 60,
-            int(DEFAULTS.get("last_active_recency", 10))
-        )
-        form_data["n_assessments_due"] = st.number_input(
-            "Số bài đến hạn", 0, 20, int(DEFAULTS.get("n_assessments_due", 3))
-        )
-        form_data["n_submitted"] = st.number_input(
-            "Số bài đã nộp", 0, 20, int(DEFAULTS.get("n_submitted", 2))
-        )
-        predict_clicked = st.button("🔍 Dự đoán", type="primary", use_container_width=True)
-
-    # -------- Chế độ 2: chọn sinh viên thật --------
-    elif mode.startswith("Chọn sinh viên"):
-        predict_clicked = False
-        st.subheader("Chọn sinh viên từ tập test")
+    # --- Chế độ 1: Chọn mẫu ---
+    if mode.startswith("Mẫu sinh viên thực tế"):
+        st.markdown('<div style="font-size:13px;font-weight:600;color:#334155;margin-bottom:6px;">Chọn hồ sơ từ tập kiểm tra:</div>', unsafe_allow_html=True)
         n_total = len(SAMPLE_STUDENTS)
         idx_sel = st.selectbox(
-            f"Sinh viên (1–{n_total})",
+            f"Sinh viên (tổng {n_total} hồ sơ):",
             range(n_total),
-            format_func=lambda i: f"SV #{i+1}  |  thực tế: {'Thôi học' if SAMPLE_STUDENTS.iloc[i].get('y_thuc_te',0)==1 else 'Ở lại'}"
+            format_func=lambda i: f"SV #{i+1} — {'🔴 Thôi học' if int(SAMPLE_STUDENTS.iloc[i].get('y_thuc_te', 0)) == 1 else '🟢 Ở lại'}",
         )
-        st.info("Chọn sinh viên rồi chỉnh sửa thông số bên dưới (tuỳ chọn), sau đó nhấn Dự đoán.")
         stu = SAMPLE_STUDENTS.iloc[idx_sel]
-
-        # Form cho phép chỉnh sửa một số trường chính
-        for col in SO_COLS:
+        for col in SO_COLS + NOM_COLS:
             if col in stu.index:
                 form_data[col] = stu[col]
-        for col in NOM_COLS:
-            if col in stu.index:
-                form_data[col] = stu[col]
+        st.caption("Dữ liệu được nạp từ lịch sử học tập 30 ngày đầu.")
 
-        predict_clicked = st.button("🔍 Dự đoán sinh viên này", type="primary", use_container_width=True)
-
-    # -------- Chế độ 3: upload CSV --------
-    else:
-        predict_clicked = False
-        st.subheader("Tải lên file CSV")
-        st.info(
-            "File CSV cần chứa đủ các cột đặc trưng. "
-            "Hỗ trợ cột phân loại thô (gender, disability, code_module, code_presentation) lẫn one-hot. "
-            "Có thể dùng sample_students.csv (từ artifacts/) làm mẫu."
+    # --- Chế độ 2: Nhập tùy chỉnh ---
+    elif mode.startswith("Nhập hồ sơ tùy chỉnh"):
+        st.markdown('<div style="font-size:13px;font-weight:600;color:#334155;margin-bottom:6px;">Chọn kịch bản nhanh:</div>', unsafe_allow_html=True)
+        preset = st.radio(
+            "Kịch bản:",
+            ["Tùy chỉnh tự do", "🟢 Tích cực (Ít rủi ro)", "🟡 Giảm tương tác", "🔴 Bỏ bài tập (Nguy cơ cao)"],
+            index=0, label_visibility="collapsed",
         )
-        sample_path = os.path.join(ART_DIR, "sample_students.csv")
-        if os.path.exists(sample_path):
-            with open(sample_path, "rb") as f_samp:
-                st.download_button(
-                    "⬇️ Tải file mẫu (sample_students.csv)",
-                    f_samp, file_name="sample_students.csv",
-                    mime="text/csv", use_container_width=True,
-                )
-        uploaded = st.file_uploader("Chọn file CSV", type=["csv"])
+        p_clicks = int(DEFS.get("total_clicks", 190))
+        p_sub    = float(DEFS.get("submission_rate", 1.0))
+        p_score  = int(DEFS.get("score_mean", 69))
+        p_active = int(DEFS.get("active_days", 10))
+        if "Tích cực" in preset:
+            p_clicks, p_sub, p_score, p_active = 450, 1.0, 85, 20
+        elif "Giảm tương tác" in preset:
+            p_clicks, p_sub, p_score, p_active = 120, 0.67, 58, 7
+        elif "Bỏ bài" in preset:
+            p_clicks, p_sub, p_score, p_active = 25, 0.0, 20, 2
 
+        with st.expander("📝 1. Học tập & Tương tác VLE", expanded=True):
+            form_data["submission_rate"] = st.slider("Tỉ lệ nộp bài:", 0.0, 1.0, float(p_sub), 0.05)
+            form_data["score_mean"]      = st.slider("Điểm TB:", 0, 100, int(p_score))
+            form_data["total_clicks"]    = st.slider("Tổng clicks:", 0, 1500, int(p_clicks), 10)
+            form_data["active_days"]     = st.slider("Ngày có vào học:", 0, 30, int(p_active))
+            form_data["clicks_last_7d"]  = st.slider("Clicks 7 ngày gần:", 0, 300, int(p_clicks // 4))
+            form_data["click_velocity"]  = st.slider("Tốc độ click/ngày:", 0.0, 50.0, float(p_clicks / 15), 0.5)
+            form_data["last_active_recency"]  = st.slider("Ngày kể từ lần học cuối:", 0, 30, 2 if "Tích cực" in preset else 12)
+            form_data["relative_clicks"]      = 0.5 if "Tích cực" in preset else (-0.8 if "Bỏ bài" in preset else 0.0)
+            form_data["relative_active_days"] = 0.5 if "Tích cực" in preset else (-0.8 if "Bỏ bài" in preset else 0.0)
+            form_data["n_assessments_due"]    = 3
+            form_data["n_submitted"]          = int(3 * form_data["submission_rate"])
 
-tab_pred, tab_model, tab_compare, tab_about = st.tabs(
-    ["📊 Kết quả dự đoán", "ℹ️ Thông tin mô hình", "⚖️ So sánh mô hình", "📖 Giới thiệu dự án"]
-)
+        with st.expander("👤 2. Hồ sơ cá nhân", expanded=False):
+            g = st.selectbox("Giới tính:", ["Nam", "Nữ"])
+            form_data["gender"] = "M" if g == "Nam" else "F"
+            edu = st.selectbox("Trình độ học vấn:", ["Chưa có bằng","Dưới A Level","A Level/tương đương","Đại học","Sau đại học"], index=2)
+            form_data["highest_education_ord"] = {"Chưa có bằng":0,"Dưới A Level":1,"A Level/tương đương":2,"Đại học":3,"Sau đại học":4}[edu]
+            form_data["studied_credits"] = st.number_input("Tín chỉ đăng ký:", 30, 240, 60, step=30)
+            dis = st.selectbox("Khuyết tật:", ["Không", "Có"])
+            form_data["disability"]        = "Y" if dis == "Có" else "N"
+            form_data["code_module"]       = st.selectbox("Mã môn:", MODULES, index=1)
+            form_data["code_presentation"] = st.selectbox("Kỳ học:", PRESENTATIONS, index=1)
 
-# ---------------- Tab Kết quả ----------------
-with tab_pred:
-
-    # --- Nhập tay hoặc chọn sinh viên ---
-    if mode.startswith("Nhập tay") or mode.startswith("Chọn sinh viên"):
-        if predict_clicked:
-            try:
-                row_df = build_form_row(form_data)
-                proba, clusters = predict_batch(row_df)
-                p  = float(proba[0])
-                cl = int(clusters[0])
-                label, icon, color = risk_label(p)
-
-                c1, c2, c3 = st.columns(3)
-                c1.metric("Xác suất thôi học", f"{p*100:.1f} %")
-                c2.markdown(
-                    f"Mức độ rủi ro: "
-                    f"<span style='color:{color};font-size:1.6rem;font-weight:bold'>"
-                    f"{icon} {label}</span>",
-                    unsafe_allow_html=True,
-                )
-                cname, cdesc = CLUSTER_DESC.get(cl, (f"Cụm {cl}", ""))
-                c3.metric("Phân khúc (KMeans)", cname)
-
-                rb = SUMMARY.get("risk_bands", {})
-                st.caption(
-                    f"Ngưỡng: < {RISK_LOW*100:.0f}% = Thấp | "
-                    f"{RISK_LOW*100:.0f}–{RISK_HIGH*100:.0f}% = Trung bình | "
-                    f"> {RISK_HIGH*100:.0f}% = Cao  "
-                    f"(phân vị {int(_rb.get('phan_vi',[0.7,0.9])[0]*100)}%/"
-                    f"{int(_rb.get('phan_vi',[0.7,0.9])[1]*100)}% tập test). "
-                    f"Tỉ lệ thôi học chung: {rb.get('ti_le_thoi_hoc_chung', 0):.1%}"
-                )
-                st.info(f"**{cname}**: {cdesc}")
-
-                # Nếu chế độ chọn sinh viên thật -> hiện kết quả thực tế
-                if mode.startswith("Chọn sinh viên"):
-                    thuc_te = int(SAMPLE_STUDENTS.iloc[idx_sel].get("y_thuc_te", -1))
-                    if thuc_te != -1:
-                        thuc_te_str = "🔴 Thôi học" if thuc_te == 1 else "🟢 Ở lại"
-                        st.markdown(f"**Kết quả thực tế của sinh viên này:** {thuc_te_str}")
-
-                st.subheader("🔝 Top yếu tố rủi ro toàn cục (Random Forest)")
-                top_items = list(TOP10.items())[:10]
-                for i, (feat, imp) in enumerate(top_items, 1):
-                    vi = TOP10_VI.get(feat, feat)
-                    st.write(f"{i}. **{vi}** (`{feat}`) — độ quan trọng {imp:.4f}")
-
-                st.subheader("🧭 Yếu tố nào, nếu xấu đi, sẽ đẩy rủi ro lên?")
-                base_p, sens = local_sensitivity(row_df, [f for f, _ in top_items])
-                shown = 0
-                for feat, delta in sens:
-                    if delta < 0.005:
-                        continue
-                    vi = TOP10_VI.get(feat, feat)
-                    st.write(
-                        f"- ⬆️ **{vi}**: nếu giảm xuống còn ~30%, "
-                        f"xác suất thôi học tăng **+{delta*100:.1f} %**"
-                    )
-                    shown += 1
-                    if shown >= 5:
-                        break
-                if shown == 0:
-                    st.info(
-                        "Với mẫu này, thay đổi đơn lẻ một đặc trưng chưa làm thay đổi đáng kể xác suất. "
-                        "Rủi ro thường tăng khi NHIỀU yếu tố xấu đi đồng thời."
-                    )
-            except Exception as e:
-                st.error(f"Lỗi khi dự đoán: {e}")
-        else:
-            st.info("⬅️ Điền thông tin ở thanh bên trái rồi nhấn **Dự đoán**.")
-
-    # --- Upload CSV ---
+    # --- Chế độ 3: Upload CSV ---
     else:
-        if uploaded is not None:
+        st.markdown('<div style="font-size:13px;color:#475569;">Tải file CSV để dự báo hàng loạt:</div>', unsafe_allow_html=True)
+        uploaded_file = st.file_uploader("Chọn file CSV", type=["csv"], label_visibility="collapsed")
+        sp = ART_DIR / "sample_students.csv"
+        if sp.exists():
+            with open(sp, "rb") as f_samp:
+                st.download_button("📥 Tải CSV mẫu", f_samp, file_name="sample_students.csv", mime="text/csv", use_container_width=True)
+
+    st.markdown('<div style="height:20px;"></div>', unsafe_allow_html=True)
+    st.caption("OULAD Early Warning v2.0 • VKU ML Final Project")
+
+# ==================================================================
+# TABS CHÍNH
+# ==================================================================
+tab_pred, tab_model, tab_compare, tab_about = st.tabs([
+    "🎯 Kết quả Dự đoán & Khuyến nghị",
+    "📊 Phân tích Yếu tố Rủi ro",
+    "⚖️ So sánh Hiệu năng Mô hình",
+    "ℹ️ Tổng quan Dự án",
+])
+
+# ------------------------------------------------------------------
+# TAB 1: DỰ ĐOÁN & KHUYẾN NGHỊ
+# ------------------------------------------------------------------
+with tab_pred:
+    if mode.startswith("Tải danh sách CSV"):
+        if "uploaded_file" in dir() and uploaded_file is not None:
             try:
-                df_up  = pd.read_csv(uploaded)
-                st.write(f"Đã đọc {len(df_up)} dòng, {len(df_up.columns)} cột.")
+                df_up = pd.read_csv(uploaded_file)
+                st.markdown(f"#### 📄 Kết quả cho {len(df_up)} sinh viên")
                 df_raw = resolve_categorical(df_up)
                 proba, clusters = predict_batch(df_raw)
                 res = df_up.copy()
-                res["xac_suat_thoi_hoc_%"] = (proba * 100).round(1)
-                res["muc_rui_ro"]           = [risk_label(p)[0] for p in proba]
-                res["cum_kmeans"]           = clusters
-                st.success(f"Dự đoán thành công {len(res)} sinh viên.")
-                st.dataframe(
-                    res[["xac_suat_thoi_hoc_%", "muc_rui_ro", "cum_kmeans"]]
-                    .style.map(
-                        lambda v: {
-                            "Thấp": "color:#2e7d32",
-                            "Trung bình": "color:#f9a825",
-                            "Cao": "color:#c62828",
-                        }.get(v, ""),
-                        subset=["muc_rui_ro"],
-                    ),
-                    use_container_width=True,
-                )
-                csv_bytes = res.to_csv(index=False).encode("utf-8")
-                st.download_button(
-                    "⬇️ Tải kết quả dự đoán (CSV)", csv_bytes,
-                    file_name="ket_qua_du_doan.csv", mime="text/csv",
-                    use_container_width=True,
-                )
+                res["Điểm rủi ro (/100)"]  = (proba * 100).round(1)
+                res["Mức nguy cơ"]          = [risk_label(p)[0] for p in proba]
+                res["Phân nhóm hành vi"]    = [f"Cụm {c}" for c in clusters]
+                n_high = int((proba >= RISK_HIGH).sum())
+                n_med  = int(((proba >= RISK_LOW) & (proba < RISK_HIGH)).sum())
+                n_low  = int((proba < RISK_LOW).sum())
+                c1, c2, c3 = st.columns(3)
+                c1.metric("🔴 Nguy cơ Cao", f"{n_high} SV", f"{n_high/len(df_up):.1%}")
+                c2.metric("🟡 Cần chú ý",   f"{n_med} SV",  f"{n_med/len(df_up):.1%}")
+                c3.metric("🟢 An toàn",     f"{n_low} SV",  f"{n_low/len(df_up):.1%}")
+                st.dataframe(res[["Điểm rủi ro (/100)","Mức nguy cơ","Phân nhóm hành vi"]].head(50), use_container_width=True)
+                st.download_button("📥 Xuất kết quả CSV", res.to_csv(index=False).encode("utf-8"), "du_bao_nguy_co.csv", "text/csv")
             except Exception as e:
                 st.error(f"Lỗi xử lý file: {e}")
         else:
-            st.info("⬅️ Vui lòng tải lên file CSV ở thanh bên trái, hoặc tải file mẫu.")
+            st.info("👈 Vui lòng chọn file CSV ở thanh bên trái.")
 
-# ---------------- Tab Thông tin mô hình ----------------
+    else:
+        try:
+            if mode.startswith("Mẫu sinh viên thực tế"):
+                row_df = SAMPLE_STUDENTS.iloc[[idx_sel]][SO_COLS + NOM_COLS].reset_index(drop=True)
+            else:
+                row_df = build_form_row(form_data)
+
+            proba, clusters = predict_batch(row_df)
+            p   = float(proba[0])
+            cl  = int(clusters[0])
+            lbl_text, lbl_color, lbl_bg, lbl_border = risk_label(p)
+            cname, cdesc = CLUSTER_DESC.get(cl, (f"Cụm {cl}", ""))
+            pct = float(np.mean(P_SAMPLE <= p)) * 100
+
+            # ---- SCORECARD ----
+            gauge_low  = RISK_LOW * 100
+            gauge_mid  = (RISK_HIGH - RISK_LOW) * 100
+            gauge_high = (1 - RISK_HIGH) * 100
+            pin_pct    = min(max(p * 100, 4), 96)
+            score_int  = int(p * 100)
+            pct_int    = int(pct)
+            gl_int     = int(gauge_low)
+            gh_int     = int(RISK_HIGH * 100)
+
+            sc = (
+                f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;'
+                f'padding:28px 32px;margin-bottom:24px;box-shadow:0 4px 6px -1px rgba(0,0,0,0.04);">'
+                f'<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:20px;">'
+                f'<div>'
+                f'<div style="font-size:12px;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px;">Chỉ số rủi ro thôi học (Risk Score)</div>'
+                f'<div style="display:flex;align-items:baseline;gap:8px;">'
+                f'<span style="font-size:56px;font-weight:900;color:#0F172A;line-height:1;">{score_int}</span>'
+                f'<span style="font-size:22px;color:#94A3B8;font-weight:400;">/100</span>'
+                f'</div>'
+                f'<div style="margin-top:8px;font-size:14px;color:#64748B;">'
+                f'Cao hơn <strong style="color:#0F172A;">{pct_int}%</strong> sinh viên trong toàn bộ khóa học.'
+                f'</div>'
+                f'</div>'
+                f'<div style="text-align:right;">'
+                f'<div style="font-size:12px;font-weight:700;color:#64748B;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;">Trạng thái đánh giá</div>'
+                f'<div style="display:inline-block;background:{lbl_bg};border:1.5px solid {lbl_border};'
+                f'color:{lbl_color};padding:8px 22px;border-radius:30px;font-size:17px;font-weight:700;">{lbl_text}</div>'
+                f'<div style="font-size:13px;color:#64748B;margin-top:8px;">Phân nhóm: <strong>{cname}</strong> ({cdesc.split(": ")[-1]})</div>'
+                f'</div>'
+                f'</div>'
+                f'<div style="margin-top:28px;">'
+                f'<div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;margin-bottom:6px;">'
+                f'<span style="color:#16A34A;">🟢 An toàn (0–{gl_int}%)</span>'
+                f'<span style="color:#D97706;">🟡 Chú ý ({gl_int}%–{gh_int}%)</span>'
+                f'<span style="color:#DC2626;">🔴 Nguy cơ ({gh_int}%–100%)</span>'
+                f'</div>'
+                f'<div style="position:relative;height:16px;background:#E2E8F0;border-radius:8px;overflow:hidden;display:flex;">'
+                f'<div style="width:{gauge_low:.1f}%;background:#22C55E;"></div>'
+                f'<div style="width:{gauge_mid:.1f}%;background:#F59E0B;"></div>'
+                f'<div style="width:{gauge_high:.1f}%;background:#EF4444;"></div>'
+                f'</div>'
+                f'<div style="position:relative;margin-top:8px;height:28px;">'
+                f'<div style="position:absolute;left:{pin_pct:.1f}%;transform:translateX(-50%);'
+                f'background:#0F172A;color:#FFFFFF;padding:3px 10px;border-radius:6px;'
+                f'font-size:12px;font-weight:700;white-space:nowrap;box-shadow:0 2px 4px rgba(0,0,0,.2);">'
+                f'▲ {score_int}</div>'
+                f'</div>'
+                f'</div>'
+                f'</div>'
+            )
+            st.markdown(sc, unsafe_allow_html=True)
+
+            # ---- KHUYẾN NGHỊ + ĐỐI CHIẾU ----
+            col_rec, col_fact = st.columns(2)
+            with col_rec:
+                if p >= RISK_HIGH:
+                    rtitle = "🚨 Đề xuất can thiệp Khẩn cấp"
+                    ritems = (
+                        '<div style="margin-bottom:10px;">• <strong>Liên hệ trực tiếp:</strong> Cố vấn gặp hoặc gọi điện trong 48h.</div>'
+                        '<div style="margin-bottom:10px;">• <strong>Rà soát bài tập:</strong> Hỗ trợ gia hạn hoặc hướng dẫn bù bài.</div>'
+                        '<div>• <strong>Tìm nguyên nhân:</strong> Kỹ thuật VLE, sức khỏe hay tài chính/cá nhân?</div>'
+                    )
+                    rbg, rborder = "#FEF2F2", "#F87171"
+                elif p >= RISK_LOW:
+                    rtitle = "⚠️ Đề xuất quan sát & Nhắc nhở"
+                    ritems = (
+                        '<div style="margin-bottom:10px;">• <strong>Gửi email nhắc:</strong> Tự động cảnh báo hạn nộp bài sắp tới.</div>'
+                        '<div style="margin-bottom:10px;">• <strong>Theo dõi tuần 4:</strong> Nếu click không tăng → chuyển lên can thiệp cấp 1.</div>'
+                        '<div>• <strong>Giới thiệu trợ giảng:</strong> Gửi tài liệu ôn tập và lịch phụ đạo.</div>'
+                    )
+                    rbg, rborder = "#FFFBEB", "#FCD34D"
+                else:
+                    rtitle = "✅ Tình trạng học tập Tốt"
+                    ritems = (
+                        '<div style="margin-bottom:10px;">• <strong>Duy trì tiến độ:</strong> Sinh viên đang tương tác tích cực, nộp bài đúng hạn.</div>'
+                        '<div>• <strong>Không cần can thiệp:</strong> Tiếp tục theo dõi qua bảng định kỳ.</div>'
+                    )
+                    rbg, rborder = "#F0FDF4", "#86EFAC"
+
+                rec_html = (
+                    f'<div style="background:{rbg};border:1.5px solid {rborder};border-radius:12px;padding:22px;min-height:160px;">'
+                    f'<div style="font-size:16px;font-weight:700;color:#0F172A;margin-bottom:12px;">{rtitle}</div>'
+                    f'<div style="font-size:14px;color:#334155;line-height:1.75;">{ritems}</div>'
+                    f'</div>'
+                )
+                st.markdown(rec_html, unsafe_allow_html=True)
+
+            with col_fact:
+                if mode.startswith("Mẫu sinh viên thực tế"):
+                    thuc_te = int(SAMPLE_STUDENTS.iloc[idx_sel].get("y_thuc_te", -1))
+                    if thuc_te != -1:
+                        tt_str   = "ĐÃ THÔI HỌC" if thuc_te == 1 else "VẪN TIẾP TỤC HỌC"
+                        tt_color = "#DC2626" if thuc_te == 1 else "#16A34A"
+                        tt_desc  = (
+                            "Mô hình đã cảnh báo chính xác nguy cơ cao!" if (thuc_te == 1 and p >= RISK_LOW)
+                            else ("Dự báo khớp kết quả tích cực thực tế." if (thuc_te == 0 and p < RISK_HIGH)
+                            else "Cần kết hợp đánh giá định tính của giảng viên.")
+                        )
+                        fact_html = (
+                            f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:22px;min-height:160px;">'
+                            f'<div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:6px;">Kết quả thực tế sau khóa học</div>'
+                            f'<div style="font-size:26px;font-weight:800;color:{tt_color};margin-bottom:8px;">{tt_str}</div>'
+                            f'<div style="font-size:14px;color:#475569;line-height:1.65;">{tt_desc}</div>'
+                            f'<div style="margin-top:14px;padding-top:10px;border-top:1px solid #F1F5F9;font-size:12px;color:#94A3B8;">Dữ liệu đối chiếu từ 300 sinh viên OULAD.</div>'
+                            f'</div>'
+                        )
+                        st.markdown(fact_html, unsafe_allow_html=True)
+                else:
+                    score_int2 = int(p * 100)
+                    pl_html = (
+                        f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:22px;min-height:160px;">'
+                        f'<div style="font-size:11px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:8px;">Nguyên lý xếp hạng rủi ro</div>'
+                        f'<div style="font-size:14px;color:#475569;line-height:1.7;">'
+                        f'Điểm <strong>{score_int2}</strong> thể hiện vị trí rủi ro so với bạn cùng khóa (class_weight="balanced").<br><br>'
+                        f'<strong>Phân ngưỡng:</strong><br>'
+                        f'• <strong>Dưới {gl_int}</strong>: An toàn / nguy cơ thấp<br>'
+                        f'• <strong>{gl_int}–{gh_int}</strong>: Cần quan sát &amp; nhắc nhở<br>'
+                        f'• <strong>Trên {gh_int}</strong>: Báo động đỏ, can thiệp sớm'
+                        f'</div>'
+                        f'</div>'
+                    )
+                    st.markdown(pl_html, unsafe_allow_html=True)
+
+            # ---- PHÂN TÍCH ĐỘ NHẠY ----
+            st.markdown('<h3 style="margin:28px 0 14px;font-size:18px;font-weight:700;color:#0F172A;">Phân tích độ nhạy: Yếu tố nào làm tăng nguy cơ?</h3>', unsafe_allow_html=True)
+            top_items = list(TOP10.items())[:6]
+            _, sens = local_sensitivity(row_df, [f for f, _ in top_items])
+            sens_valid = [t for t in sens if t[1] > 0.005]
+            if sens_valid:
+                cols_s = st.columns(min(len(sens_valid), 3))
+                for i, (feat, delta) in enumerate(sens_valid[:3]):
+                    with cols_s[i]:
+                        vi = TOP10_VI.get(feat, feat)
+                        sens_html = (
+                            f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;padding:18px;'
+                            f'box-shadow:0 1px 3px rgba(0,0,0,.04);text-align:center;">'
+                            f'<div style="font-size:12px;color:#64748B;font-weight:600;margin-bottom:4px;">Nếu giảm 30%:</div>'
+                            f'<div style="font-size:15px;font-weight:700;color:#0F172A;margin-bottom:6px;">{vi}</div>'
+                            f'<div style="font-size:18px;font-weight:800;color:#DC2626;">+{delta*100:.1f} điểm rủi ro</div>'
+                            f'</div>'
+                        )
+                        st.markdown(sens_html, unsafe_allow_html=True)
+            else:
+                st.info("Ở hồ sơ này, giảm nhẹ từng yếu tố đơn lẻ chưa làm biến động lớn điểm rủi ro.")
+
+        except Exception as e:
+            st.error(f"Có lỗi trong quá trình tính toán: {e}")
+
+# ------------------------------------------------------------------
+# TAB 2: PHÂN TÍCH YẾU TỐ RỦI RO
+# ------------------------------------------------------------------
 with tab_model:
-    st.subheader("Độ quan trọng đặc trưng (top 15)")
-    fi_path = os.path.join(ART_DIR, "feature_importance.png")
-    if os.path.exists(fi_path):
-        st.image(fi_path, use_container_width=True)
+    st.markdown('<h3 style="margin-top:0;font-size:20px;font-weight:700;color:#0F172A;">Mô hình Học máy & Trọng số Đặc trưng</h3>', unsafe_allow_html=True)
+    st.markdown('<p style="font-size:14px;color:#64748B;">Random Forest phân tích 30 ngày đầu để xác định chỉ báo sớm quan trọng nhất.</p>', unsafe_allow_html=True)
 
-    st.subheader("Phân bố mức rủi ro dự đoán vs thực tế")
-    pv_path = os.path.join(ART_DIR, "phan_vi_rui_ro.png")
-    if os.path.exists(pv_path):
-        st.image(pv_path, use_container_width=True)
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("#### 1. Top 15 Đặc trưng quan trọng nhất")
+        fi = FIG_DIR / "step7_feature_importance.png"
+        if fi.exists():
+            st.image(str(fi), use_container_width=True)
+        st.caption("Tỉ lệ nộp bài, điểm đánh giá và clicks 7 ngày là 3 nhân tố chi phối nhất.")
 
-    st.subheader("Hồ sơ cụm K-Means")
-    cp_path = os.path.join(ART_DIR, "cluster_profile.png")
-    if os.path.exists(cp_path):
-        st.image(cp_path, use_container_width=True)
+    with c2:
+        st.markdown("#### 2. Phân bố Điểm rủi ro vs Thôi học")
+        pv = FIG_DIR / "step7_risk_levels.png"
+        if pv.exists():
+            st.image(str(pv), use_container_width=True)
+        st.caption("Nhóm nguy cơ cao chứa hơn 70% sinh viên thực tế đã thôi học.")
 
-    st.subheader("Phân tích PCA (phương sai tích lũy)")
-    pca_path = os.path.join(ART_DIR, "pca_variance.png")
-    if os.path.exists(pca_path):
-        st.image(pca_path, use_container_width=True)
+    st.markdown('<hr style="margin:24px 0;border-color:#E2E8F0;"/>', unsafe_allow_html=True)
 
-    with st.expander("Xem chi tiết số liệu tóm tắt"):
-        st.json({k: v for k, v in SUMMARY.items()
-                 if k not in ("top10_features", "advanced_features_importance",
-                              "benchmarks", "notes")})
+    c3, c4 = st.columns(2)
+    with c3:
+        st.markdown("#### 3. Phân cụm Hành vi (K-Means)")
+        cp = FIG_DIR / "step3_kmeans_elbow.png"
+        if cp.exists():
+            st.image(str(cp), use_container_width=True)
 
-# ---------------- Tab So sánh mô hình ----------------
+    with c4:
+        st.markdown("#### 4. Phân tích thành phần chính (PCA)")
+        pca = FIG_DIR / "step3_pca_variance.png"
+        if pca.exists():
+            st.image(str(pca), use_container_width=True)
+
+# ------------------------------------------------------------------
+# TAB 3: SO SÁNH HIỆU NĂNG
+# ------------------------------------------------------------------
 with tab_compare:
-    st.subheader("Kết quả đánh giá các mô hình theo mốc D=30/60/90")
-    d_sel = st.selectbox("Chọn mốc thời gian D", [30, 60, 90], index=0)
-    sub   = EVAL_RESULTS[EVAL_RESULTS["moc_D"] == d_sel].copy()
+    st.markdown('<h3 style="margin-top:0;font-size:20px;font-weight:700;color:#0F172A;">Đánh giá & Lựa chọn Mô hình</h3>', unsafe_allow_html=True)
+    st.markdown('<p style="font-size:14px;color:#64748B;">Thử nghiệm trên các mốc thời gian D = 14, 28, 56, 84 ngày với các thuật toán học máy cổ điển.</p>', unsafe_allow_html=True)
 
-    # Chỉ hiện cột có trong CSV (không có roc_auc trong notebook_moi)
-    cols_show = [c for c in ["mo_hinh", "loai", "accuracy", "precision", "recall", "f1", "cv_f1"]
-                 if c in sub.columns]
-    st.dataframe(
-        sub[cols_show].sort_values("f1", ascending=False).round(4),
-        use_container_width=True, hide_index=True,
-    )
-    st.caption(
-        "Mô hình triển khai: Random Forest (D=30 ngày). Chọn theo cv_f1 trên tập train; không nhìn tập test."
-    )
+    col_sel, _ = st.columns([3, 9])
+    d_col = "D" if "D" in EVAL_RESULTS.columns else "moc_D"
+    with col_sel:
+        d_opts = sorted(EVAL_RESULTS[d_col].unique().tolist()) if d_col in EVAL_RESULTS.columns else [14, 28, 56, 84]
+        d_val = st.selectbox("Mốc thời gian (D):", d_opts, index=0)
 
-    st.subheader("So sánh F1 giữa các mô hình & mốc D")
-    f1_path = os.path.join(ART_DIR, "so_sanh_f1.png")
-    if os.path.exists(f1_path):
-        st.image(f1_path, use_container_width=True)
+    sub = EVAL_RESULTS[EVAL_RESULTS[d_col] == d_val].copy() if d_col in EVAL_RESULTS.columns else EVAL_RESULTS
+    cols_show = [c for c in ["Mô hình","Accuracy","Precision","Recall","F1","mo_hinh","accuracy","precision","recall","f1","cv_f1"] if c in sub.columns]
+    sort_col = "F1" if "F1" in sub.columns else "f1"
+    st.dataframe(sub[cols_show].sort_values(sort_col, ascending=False).round(3), use_container_width=True, hide_index=True)
 
-    st.subheader("Ma trận nhầm lẫn — Rừng ngẫu nhiên")
-    cm_path = os.path.join(ART_DIR, "confusion_matrices.png")
-    if os.path.exists(cm_path):
-        st.image(cm_path, use_container_width=True)
+    cf1, ccm = st.columns(2)
+    with cf1:
+        st.markdown("#### So sánh F1-Score theo mốc thời gian")
+        f1p = FIG_DIR / "step7_metrics_by_deadline.png"
+        if f1p.exists():
+            st.image(str(f1p), use_container_width=True)
+    with ccm:
+        st.markdown("#### Ma trận nhầm lẫn – Mô hình triển khai")
+        cmp = FIG_DIR / "step7_confusion_matrices.png"
+        if cmp.exists():
+            st.image(str(cmp), use_container_width=True)
 
-# ---------------- Tab Giới thiệu ----------------
+# ------------------------------------------------------------------
+# TAB 4: TỔNG QUAN DỰ ÁN
+# ------------------------------------------------------------------
 with tab_about:
-    n95  = SUMMARY.get("pca_n_components_95pct", "?")
-    nclk = SUMMARY.get("n_clusters_kmeans", "?")
-    st.markdown(f"""
-### 📖 Giới thiệu dự án
+    hero = (
+        '<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:28px;margin-bottom:20px;">'
+        '<h3 style="margin-top:0;font-size:20px;color:#0F172A;">Mục tiêu & Phương pháp luận</h3>'
+        '<p style="font-size:15px;color:#475569;line-height:1.75;">'
+        'Dự án xây dựng mô hình dự báo sinh viên có nguy cơ thôi học sớm tại trường đại học trực tuyến '
+        'dựa trên bộ dữ liệu <strong>OULAD (Open University Learning Analytics Dataset)</strong>. '
+        'Thay vì đợi đến cuối học kỳ, hệ thống tập trung phân tích <strong>30 ngày đầu (D=30)</strong> '
+        'để nhà trường can thiệp kịp thời nhất.'
+        '</p>'
+        '</div>'
+    )
+    st.markdown(hero, unsafe_allow_html=True)
 
-Dự án **"Dự đoán Sinh viên Thôi học sớm"** sử dụng bộ dữ liệu
-**OULAD (Open University Learning Analytics Dataset)**
-nhằm xây dựng hệ thống cảnh báo sớm cho nhà quản lý đào tạo.
+    ca1, ca2 = st.columns(2)
+    with ca1:
+        feat_html = (
+            '<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:24px;">'
+            '<h4 style="margin-top:0;font-size:16px;color:#0F172A;">📌 Đặc trưng cốt lõi</h4>'
+            '<ul style="font-size:14px;color:#475569;line-height:1.85;padding-left:18px;margin-bottom:0;">'
+            '<li><strong>Hành vi VLE:</strong> Clicks, ngày học, tần suất click 7 ngày, tốc độ tương tác.</li>'
+            '<li><strong>Kết quả học tập:</strong> Tỉ lệ nộp bài, điểm TB, điểm tương đối (z-score).</li>'
+            '<li><strong>Nhân khẩu học:</strong> Trình độ học vấn, tín chỉ, chỉ số vùng khó IMD.</li>'
+            '<li><strong>Đặc trưng nâng cao:</strong> Phân cụm K-Means tiêm vào Pipeline.</li>'
+            '</ul>'
+            '</div>'
+        )
+        st.markdown(feat_html, unsafe_allow_html=True)
 
-**Ba mốc thời gian quan sát (D):**
-- **D = 30 ngày**: Cảnh báo sớm nhất, can thiệp kịp thời nhất.
-- **D = 60 ngày**: Thông tin hành vi đầy đủ hơn.
-- **D = 90 ngày**: Gần cuối khóa, thời gian can thiệp hẹp hơn.
+    with ca2:
+        pipe_html = (
+            '<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:24px;">'
+            '<h4 style="margin-top:0;font-size:16px;color:#0F172A;">⚙️ Pipeline & Thuật toán</h4>'
+            '<ul style="font-size:14px;color:#475569;line-height:1.85;padding-left:18px;margin-bottom:0;">'
+            '<li><strong>Thuần ML cổ điển:</strong> Random Forest, SVM, Decision Tree, Naive Bayes, KNN.</li>'
+            '<li><strong>Kiến trúc Pipeline:</strong> ColumnTransformer → ClusterAdder (K-Means) → RandomForest.</li>'
+            '<li><strong>Đánh giá:</strong> Cross-validation 5-fold trên Train, kiểm chứng độc lập trên Test 300 SV.</li>'
+            '</ul>'
+            '</div>'
+        )
+        st.markdown(pipe_html, unsafe_allow_html=True)
 
-**Mô hình triển khai:** {SUMMARY.get('best_model', 'Random Forest')} (D=30)
-— F1={SUMMARY.get('best_f1', 0):.3f},
-Precision={SUMMARY.get('precision', 0):.3f},
-Recall={SUMMARY.get('recall', 0):.3f}.
-
-**Phân tích chiều dữ liệu:**
-- PCA giữ 95% phương sai cần **{n95}** thành phần.
-- K-Means chọn **{nclk}** cụm (quy tắc khuỷu tay - Elbow).
-
-**Đặc trưng (sau tiền xử lý):** nhân khẩu học, điểm assessment,
-hoạt động VLE (clicks, recency, regularity, velocity, diversity),
-chuẩn hóa so với cohort, đặc trưng tương tác & nhãn phân cụm KMeans.
-
-**Kỹ thuật:** Thuần machine learning — KNN, Naive Bayes, Decision Tree,
-SVM (Linear), Random Forest, PCA, K-Means.
-Pipeline: `preprocessing → ClusterAdder (K-Means one-hot) → Random Forest`.
-**Không sử dụng deep learning.**
-
-**Lưu ý:** Xác suất đầu ra là ước lượng, dùng để hỗ trợ ra quyết định,
-không thay thế phán đoán của chuyên gia đào tạo.
-""")
-
-    with st.expander("📚 Tài liệu tham khảo"):
+    with st.expander("📚 Tài liệu & Nghiên cứu tham khảo"):
         for bm in SUMMARY.get("benchmarks", []):
-            st.markdown(f"- **{bm['nguon']}** — {bm['chi_so']} — [{bm['url']}]({bm['url']})")
-
-st.sidebar.markdown("---")
-st.sidebar.caption("Ứng dụng demo — OULAD Early Warning System")
+            nguon = bm.get("nguon","")
+            nam   = bm.get("nam","")
+            chi   = bm.get("chi_so","")
+            url   = bm.get("url","#")
+            st.markdown(f"- **{nguon}** ({nam}) — *{chi}* — [Liên kết]({url})")

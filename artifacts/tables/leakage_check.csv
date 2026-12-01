@@ -1,7 +1,18 @@
-﻿Kiểm tra,Kết quả
-Không dùng final_result làm đặc trưng,Đạt
-Không dùng date_unregistration làm đặc trưng,Đạt
-Loại sinh viên hủy đăng ký trước hoặc tại mốc D,Đạt
-Bài banked có date_submitted>D (tổng các D): 0 dòng → đã loại,Đạt
-Scaler/Encoder chỉ fit trên tập train (Pipeline),Đạt
-K-Means chỉ fit trên tập train,Đạt
+﻿Kiểm tra,Giá trị đo,Kết quả
+Không dùng final_result làm đặc trưng,False,Đạt
+Không dùng date_unregistration làm đặc trưng,False,Đạt
+[D=14] Không còn SV có date_unregistration≤D,0 dòng vi phạm,Đạt
+[D=28] Không còn SV có date_unregistration≤D,0 dòng vi phạm,Đạt
+[D=56] Không còn SV có date_unregistration≤D,0 dòng vi phạm,Đạt
+[D=84] Không còn SV có date_unregistration≤D,0 dòng vi phạm,Đạt
+[D=14] Giao nhau id_student train/test,0 SV trùng,Đạt
+[D=28] Giao nhau id_student train/test,0 SV trùng,Đạt
+[D=56] Giao nhau id_student train/test,0 SV trùng,Đạt
+[D=84] Giao nhau id_student train/test,0 SV trùng,Đạt
+[D=14] Max date_submitted được dùng ≤ D,14 ≤ 14,Đạt
+[D=28] Max date_submitted được dùng ≤ D,28 ≤ 28,Đạt
+[D=56] Max date_submitted được dùng ≤ D,56 ≤ 56,Đạt
+[D=84] Max date_submitted được dùng ≤ D,84 ≤ 84,Đạt
+Bài banked có date_submitted>D (tổng các D) → đã loại,0 dòng đã loại,Đạt
+K-Means fit trên đúng tập train D=DEPLOY_D,22019 == 22019,Đạt
+Scaler fit trên đúng tập train (n_samples_seen == N_train),22019 == 22019,Đạt

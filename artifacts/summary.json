@@ -1,22 +1,47 @@
 {
   "best_model": "Gradient Boosting",
   "best_deadline_D": 28,
-  "best_f1": 0.4152,
+  "cv_f1": 0.4152,
+  "cv_f1_std": 0.0114,
+  "test_f1": 0.4022,
+  "test_precision": 0.3127,
+  "test_recall": 0.5634,
+  "test_accuracy": 0.702,
+  "risk_bands": {
+    "nguong_trung_binh": 0.512514,
+    "nguong_cao": 0.711283,
+    "thap": 0.117494,
+    "trung_binh": 0.243858,
+    "cao": 0.469091,
+    "so_sinh_vien": {
+      "thap": 3847,
+      "trung_binh": 1099,
+      "cao": 550
+    },
+    "ti_le_thoi_hoc_chung": 0.177948
+  },
   "deploy_params": {
     "rf": {
-      "clf__max_depth": 5,
-      "clf__n_estimators": 50
+      "clf__max_depth": 8,
+      "clf__min_samples_leaf": 30,
+      "clf__n_estimators": 100
     },
     "gb": {
       "clf__n_estimators": 80,
       "clf__max_depth": 5,
       "clf__learning_rate": 0.1
     },
-    "deploy_model": "Gradient Boosting"
+    "deploy_model": "Gradient Boosting",
+    "deploy_best_params": {
+      "clf__n_estimators": 80,
+      "clf__max_depth": 5,
+      "clf__learning_rate": 0.1
+    }
   },
   "best_model_per_D": {
     "14": {
       "mo_hinh": "Gradient Boosting",
+      "N_test": 5596,
       "accuracy": 0.6562,
       "precision": 0.3,
       "recall": 0.5714,
@@ -24,6 +49,7 @@
     },
     "28": {
       "mo_hinh": "Gradient Boosting",
+      "N_test": 5496,
       "accuracy": 0.702,
       "precision": 0.3127,
       "recall": 0.5634,
@@ -31,6 +57,7 @@
     },
     "56": {
       "mo_hinh": "Gradient Boosting",
+      "N_test": 5269,
       "accuracy": 0.71,
       "precision": 0.2794,
       "recall": 0.5689,
@@ -38,6 +65,7 @@
     },
     "84": {
       "mo_hinh": "Gradient Boosting",
+      "N_test": 5113,
       "accuracy": 0.7278,
       "precision": 0.2408,
       "recall": 0.5765,
@@ -58,24 +86,28 @@
   "notes": "OULAD Early Warning: DEADLINES=[14, 28, 56, 84], DEPLOY_D=28; GroupShuffleSplit test 20%; GroupKFold 3 fold; class_weight balanced; không dùng deep learning, SMOTE, XGBoost.",
   "metrics_by_D": {
     "14": {
+      "N_test": 5596,
       "f1": 0.3934,
       "precision": 0.3,
       "recall": 0.5714,
       "accuracy": 0.6562
     },
     "28": {
+      "N_test": 5496,
       "f1": 0.4022,
       "precision": 0.3127,
       "recall": 0.5634,
       "accuracy": 0.702
     },
     "56": {
+      "N_test": 5269,
       "f1": 0.3748,
       "precision": 0.2794,
       "recall": 0.5689,
       "accuracy": 0.71
     },
     "84": {
+      "N_test": 5113,
       "f1": 0.3397,
       "precision": 0.2408,
       "recall": 0.5765,

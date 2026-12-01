@@ -1,4 +1,4 @@
-﻿Nhóm đặc trưng,F1 CV (mean),F1 CV (std)
-Tĩnh,0.1287,0.0061
-Tĩnh + Hành vi,0.0646,0.0111
-Tất cả,0.1555,0.0147
+﻿Nhóm đặc trưng,F1 CV (mean),F1 CV (std),F1 test
+Tĩnh,0.3513,0.0073,0.3508
+Tĩnh + Hành vi VLE,0.3783,0.0138,0.395
+Tất cả,0.4126,0.0111,0.4022

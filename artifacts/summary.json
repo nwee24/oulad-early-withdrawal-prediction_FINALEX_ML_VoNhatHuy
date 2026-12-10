@@ -24,7 +24,10 @@
     "co_y_nghia_thong_ke_doi_chung": true
   },
   "calibration": {
-    "xac_suat_du_doan_tb": 0.188,
+    "loai_hieu_chinh": "sigmoid",
+    "sai_so_10_nhom": 0.011043,
+    "so_gia_tri_khac_nhau": 2807,
+    "xac_suat_du_doan_tb": 0.1881,
     "ti_le_thoi_hoc_thuc_te": 0.1779,
     "file_calibrator": "artifacts/models/calibrator.joblib"
   },

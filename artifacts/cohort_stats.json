@@ -1,0 +1,144 @@
+{
+  "deploy_D": 28,
+  "note": "Thống kê tính trên toàn bộ cohort tại D=DEPLOY_D (gồm cả sinh viên train và test), đúng theo công thức dựng đặc trưng ở Cell 9.",
+  "fallback": {
+    "med_total_clicks": 191.0,
+    "med_active_days": 10.0,
+    "mean_score_mean": 53.009885516990735,
+    "std_score_mean": 37.22413532966081
+  },
+  "by_cohort": {
+    "AAA__2013J": {
+      "med_total_clicks": 296.0,
+      "med_active_days": 14.0,
+      "mean_score_mean": 66.05420054200542,
+      "std_score_mean": 20.639037778087566
+    },
+    "AAA__2014J": {
+      "med_total_clicks": 257.0,
+      "med_active_days": 13.0,
+      "mean_score_mean": 64.25287356321839,
+      "std_score_mean": 22.074914833758378
+    },
+    "BBB__2013B": {
+      "med_total_clicks": 145.0,
+      "med_active_days": 10.0,
+      "mean_score_mean": 60.93324607329843,
+      "std_score_mean": 27.77094531107134
+    },
+    "BBB__2013J": {
+      "med_total_clicks": 91.0,
+      "med_active_days": 7.0,
+      "mean_score_mean": 64.71264994547437,
+      "std_score_mean": 24.710804863242206
+    },
+    "BBB__2014B": {
+      "med_total_clicks": 85.0,
+      "med_active_days": 7.0,
+      "mean_score_mean": 65.128125,
+      "std_score_mean": 23.016582856619294
+    },
+    "BBB__2014J": {
+      "med_total_clicks": 102.0,
+      "med_active_days": 6.0,
+      "mean_score_mean": 55.41545352743561,
+      "std_score_mean": 49.1708490846982
+    },
+    "CCC__2014B": {
+      "med_total_clicks": 211.0,
+      "med_active_days": 10.0,
+      "mean_score_mean": 53.07743658210948,
+      "std_score_mean": 32.29697923914241
+    },
+    "CCC__2014J": {
+      "med_total_clicks": 210.0,
+      "med_active_days": 10.0,
+      "mean_score_mean": 68.41377601585728,
+      "std_score_mean": 31.028730245657645
+    },
+    "DDD__2013B": {
+      "med_total_clicks": 228.0,
+      "med_active_days": 13.0,
+      "mean_score_mean": 60.731814198071866,
+      "std_score_mean": 26.72643141333619
+    },
+    "DDD__2013J": {
+      "med_total_clicks": 175.0,
+      "med_active_days": 12.0,
+      "mean_score_mean": 61.7323600973236,
+      "std_score_mean": 30.71479783609996
+    },
+    "DDD__2014B": {
+      "med_total_clicks": 183.0,
+      "med_active_days": 12.0,
+      "mean_score_mean": 60.02237354085603,
+      "std_score_mean": 31.408147799686812
+    },
+    "DDD__2014J": {
+      "med_total_clicks": 137.0,
+      "med_active_days": 12.0,
+      "mean_score_mean": 67.29938482570061,
+      "std_score_mean": 24.736986788070524
+    },
+    "EEE__2013J": {
+      "med_total_clicks": 317.0,
+      "med_active_days": 12.0,
+      "mean_score_mean": 0.0,
+      "std_score_mean": 0.0
+    },
+    "EEE__2014B": {
+      "med_total_clicks": 264.0,
+      "med_active_days": 11.0,
+      "mean_score_mean": 0.0,
+      "std_score_mean": 0.0
+    },
+    "EEE__2014J": {
+      "med_total_clicks": 292.5,
+      "med_active_days": 11.0,
+      "mean_score_mean": 0.0,
+      "std_score_mean": 0.0
+    },
+    "FFF__2013B": {
+      "med_total_clicks": 445.0,
+      "med_active_days": 15.0,
+      "mean_score_mean": 73.5127674258109,
+      "std_score_mean": 26.263276224425717
+    },
+    "FFF__2013J": {
+      "med_total_clicks": 398.5,
+      "med_active_days": 14.0,
+      "mean_score_mean": 71.75782038345106,
+      "std_score_mean": 24.866283019146938
+    },
+    "FFF__2014B": {
+      "med_total_clicks": 365.0,
+      "med_active_days": 13.0,
+      "mean_score_mean": 69.50345887778631,
+      "std_score_mean": 30.02751602774016
+    },
+    "FFF__2014J": {
+      "med_total_clicks": 424.0,
+      "med_active_days": 15.0,
+      "mean_score_mean": 69.98170075349839,
+      "std_score_mean": 27.964545768635443
+    },
+    "GGG__2013J": {
+      "med_total_clicks": 38.0,
+      "med_active_days": 4.0,
+      "mean_score_mean": 0.0,
+      "std_score_mean": 0.0
+    },
+    "GGG__2014B": {
+      "med_total_clicks": 39.0,
+      "med_active_days": 4.0,
+      "mean_score_mean": 0.0,
+      "std_score_mean": 0.0
+    },
+    "GGG__2014J": {
+      "med_total_clicks": 56.0,
+      "med_active_days": 5.0,
+      "mean_score_mean": 0.0,
+      "std_score_mean": 0.0
+    }
+  }
+}

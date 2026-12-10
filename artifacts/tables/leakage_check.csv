@@ -10,9 +10,13 @@ Không dùng date_unregistration làm đặc trưng,False,Đạt
 [D=56] Giao nhau id_student train/test,0 SV trùng,Đạt
 [D=84] Giao nhau id_student train/test,0 SV trùng,Đạt
 [D=14] Max date_submitted được dùng ≤ D,14 ≤ 14,Đạt
+[D=14] Max date studentVle (đặc trưng tuần/khoảng trống) ≤ D,14 ≤ 14,Đạt
 [D=28] Max date_submitted được dùng ≤ D,28 ≤ 28,Đạt
+[D=28] Max date studentVle (đặc trưng tuần/khoảng trống) ≤ D,28 ≤ 28,Đạt
 [D=56] Max date_submitted được dùng ≤ D,56 ≤ 56,Đạt
+[D=56] Max date studentVle (đặc trưng tuần/khoảng trống) ≤ D,56 ≤ 56,Đạt
 [D=84] Max date_submitted được dùng ≤ D,84 ≤ 84,Đạt
+[D=84] Max date studentVle (đặc trưng tuần/khoảng trống) ≤ D,84 ≤ 84,Đạt
 Bài banked có date_submitted>D (tổng các D) → đã loại,0 dòng đã loại,Đạt
 K-Means fit trên đúng tập train D=DEPLOY_D,22019 == 22019,Đạt
 Scaler fit trên đúng tập train (n_samples_seen == N_train),22019 == 22019,Đạt

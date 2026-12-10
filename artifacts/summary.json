@@ -1,18 +1,81 @@
 {
-  "best_model": "Gradient Boosting",
+  "best_model": "Stacking",
   "best_deadline_D": 28,
-  "cv_f1": 0.4152,
-  "cv_f1_std": 0.0114,
-  "test_f1": 0.4022,
-  "test_precision": 0.3127,
-  "test_recall": 0.5634,
-  "test_accuracy": 0.702,
+  "cv_f1": 0.4237,
+  "cv_f1_std": 0.0128,
+  "cv_pr_auc": 0.3867,
+  "cv_pr_auc_std": 0.0188,
+  "test_f1": 0.4205,
+  "test_precision": 0.3358,
+  "test_recall": 0.5624,
+  "test_accuracy": 0.7242,
+  "nguong_quyet_dinh": 0.2135,
+  "so_voi_co_so": {
+    "f1_co_so_D28": 0.4022,
+    "f1_doi_chung_D28": 0.4025,
+    "f1_nang_cap_D28": 0.4205,
+    "chenh_lech_f1": 0.0183,
+    "ci_95_thap": 0.0062,
+    "ci_95_cao": 0.0317,
+    "co_y_nghia_thong_ke": true,
+    "chenh_lech_f1_doi_chung": 0.018,
+    "ci_95_thap_doi_chung": 0.0058,
+    "ci_95_cao_doi_chung": 0.0315,
+    "co_y_nghia_thong_ke_doi_chung": true
+  },
+  "calibration": {
+    "xac_suat_du_doan_tb": 0.188,
+    "ti_le_thoi_hoc_thuc_te": 0.1779,
+    "file_calibrator": "artifacts/models/calibrator.joblib"
+  },
+  "top_features": [
+    {
+      "dac_trung": "relative_score_z",
+      "do_quan_trong": 0.093603
+    },
+    {
+      "dac_trung": "code_module_BBB",
+      "do_quan_trong": 0.036089
+    },
+    {
+      "dac_trung": "weighted_score_mean",
+      "do_quan_trong": 0.035575
+    },
+    {
+      "dac_trung": "n_late",
+      "do_quan_trong": 0.030093
+    },
+    {
+      "dac_trung": "code_module_CCC",
+      "do_quan_trong": 0.028324
+    },
+    {
+      "dac_trung": "relative_clicks",
+      "do_quan_trong": 0.028144
+    },
+    {
+      "dac_trung": "score_mean",
+      "do_quan_trong": 0.027599
+    },
+    {
+      "dac_trung": "submission_rate",
+      "do_quan_trong": 0.027498
+    },
+    {
+      "dac_trung": "studied_credits",
+      "do_quan_trong": 0.023166
+    },
+    {
+      "dac_trung": "code_module_DDD",
+      "do_quan_trong": 0.022293
+    }
+  ],
   "risk_bands": {
-    "nguong_trung_binh": 0.512514,
-    "nguong_cao": 0.711283,
-    "thap": 0.117494,
-    "trung_binh": 0.243858,
-    "cao": 0.469091,
+    "nguong_trung_binh": 0.212706,
+    "nguong_cao": 0.405105,
+    "thap": 0.110996,
+    "trung_binh": 0.257507,
+    "cao": 0.487273,
     "so_sinh_vien": {
       "thap": 3847,
       "trung_binh": 1099,
@@ -31,49 +94,57 @@
       "clf__max_depth": 5,
       "clf__learning_rate": 0.1
     },
-    "deploy_model": "Gradient Boosting",
-    "deploy_best_params": {
-      "clf__n_estimators": 80,
-      "clf__max_depth": 5,
-      "clf__learning_rate": 0.1
-    }
+    "xgb": {
+      "clf__subsample": 0.9,
+      "clf__reg_lambda": 2.0,
+      "clf__n_estimators": 100,
+      "clf__min_child_weight": 1,
+      "clf__max_depth": 3,
+      "clf__learning_rate": 0.1,
+      "clf__colsample_bytree": 0.7
+    },
+    "svc": {
+      "clf__C": 0.01
+    },
+    "deploy_model": "Stacking",
+    "deploy_best_params": {}
   },
   "best_model_per_D": {
     "14": {
-      "mo_hinh": "Gradient Boosting",
+      "mo_hinh": "Stacking",
       "N_test": 5596,
-      "accuracy": 0.6562,
-      "precision": 0.3,
-      "recall": 0.5714,
-      "f1": 0.3934
+      "accuracy": 0.6551,
+      "precision": 0.3044,
+      "recall": 0.5971,
+      "f1": 0.4032
     },
     "28": {
-      "mo_hinh": "Gradient Boosting",
+      "mo_hinh": "Stacking",
       "N_test": 5496,
-      "accuracy": 0.702,
-      "precision": 0.3127,
-      "recall": 0.5634,
-      "f1": 0.4022
+      "accuracy": 0.7242,
+      "precision": 0.3358,
+      "recall": 0.5624,
+      "f1": 0.4205
     },
     "56": {
-      "mo_hinh": "Gradient Boosting",
+      "mo_hinh": "Stacking",
       "N_test": 5269,
-      "accuracy": 0.71,
-      "precision": 0.2794,
-      "recall": 0.5689,
-      "f1": 0.3748
+      "accuracy": 0.7595,
+      "precision": 0.3175,
+      "recall": 0.4994,
+      "f1": 0.3882
     },
     "84": {
-      "mo_hinh": "Gradient Boosting",
+      "mo_hinh": "Stacking",
       "N_test": 5113,
-      "accuracy": 0.7278,
-      "precision": 0.2408,
-      "recall": 0.5765,
-      "f1": 0.3397
+      "accuracy": 0.8015,
+      "precision": 0.2913,
+      "recall": 0.4428,
+      "f1": 0.3514
     }
   },
   "n_clusters_kmeans": 3,
-  "pca_n_components_95pct": 32,
+  "pca_n_components_95pct": 36,
   "deadlines": [
     14,
     28,
@@ -83,35 +154,35 @@
   "deploy_D": 28,
   "seed": 42,
   "cv_folds": 3,
-  "notes": "OULAD Early Warning: DEADLINES=[14, 28, 56, 84], DEPLOY_D=28; GroupShuffleSplit test 20%; GroupKFold 3 fold; class_weight balanced; không dùng deep learning, SMOTE, XGBoost.",
+  "notes": "OULAD Early Warning (Nâng cấp XGBoost + Stacking): DEADLINES=[14, 28, 56, 84], DEPLOY_D=28; GroupShuffleSplit test 20%; GroupKFold 3 fold; thuần ML (chỉ dùng scikit-learn và xgboost).",
   "metrics_by_D": {
     "14": {
       "N_test": 5596,
-      "f1": 0.3934,
-      "precision": 0.3,
-      "recall": 0.5714,
-      "accuracy": 0.6562
+      "f1": 0.4032,
+      "precision": 0.3044,
+      "recall": 0.5971,
+      "accuracy": 0.6551
     },
     "28": {
       "N_test": 5496,
-      "f1": 0.4022,
-      "precision": 0.3127,
-      "recall": 0.5634,
-      "accuracy": 0.702
+      "f1": 0.4205,
+      "precision": 0.3358,
+      "recall": 0.5624,
+      "accuracy": 0.7242
     },
     "56": {
       "N_test": 5269,
-      "f1": 0.3748,
-      "precision": 0.2794,
-      "recall": 0.5689,
-      "accuracy": 0.71
+      "f1": 0.3882,
+      "precision": 0.3175,
+      "recall": 0.4994,
+      "accuracy": 0.7595
     },
     "84": {
       "N_test": 5113,
-      "f1": 0.3397,
-      "precision": 0.2408,
-      "recall": 0.5765,
-      "accuracy": 0.7278
+      "f1": 0.3514,
+      "precision": 0.2913,
+      "recall": 0.4428,
+      "accuracy": 0.8015
     }
   }
 }

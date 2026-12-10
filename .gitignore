@@ -14,6 +14,8 @@ __pycache__/
 # Thư mục nội bộ & sao lưu cũ
 .agent/
 ban_cu/
+scratch/
+.streamlit/
 
 # Bí mật & cấu hình nhạy cảm
 .streamlit/secrets.toml

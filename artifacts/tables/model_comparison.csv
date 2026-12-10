@@ -1,7 +1,9 @@
-﻿mô hình,cv_f1_mean,cv_f1_std,tham số tốt nhất
-SVM tuyến tính,0.4181,0.0092,{'clf__C': 0.01}
-Gradient Boosting,0.4152,0.0114,"{'clf__n_estimators': 80, 'clf__max_depth': 5, 'clf__learning_rate': 0.1}"
-Rừng ngẫu nhiên,0.4092,0.0191,"{'clf__max_depth': 8, 'clf__min_samples_leaf': 30, 'clf__n_estimators': 100}"
-Cây quyết định,0.388,0.0128,"{'clf__max_depth': 6, 'clf__min_samples_leaf': 50}"
-Naive Bayes,0.3289,0.0095,"{'priors': [0.5, 0.5]}"
-KNN,0.165,0.0128,{'clf__n_neighbors': 15}
+﻿mô hình,loại,cv_f1_mean,cv_f1_std,cv_pr_auc_mean,cv_pr_auc_std,tham số tốt nhất
+Stacking,mới,0.4237,0.0128,0.3867,0.0188,"base=[XGBoost, RF, LinearSVC], meta=LogisticRegression(L2, no class_weight)"
+SVM tuyến tính,slide,0.4191,0.0096,0.3762,0.0167,{'clf__C': 0.01}
+XGBoost,mới,0.4187,0.0147,0.3843,0.0222,"{'clf__subsample': 0.9, 'clf__reg_lambda': 2.0, 'clf__n_estimators': 100, 'clf__min_child_weight': 1, 'clf__max_depth': 3, 'clf__learning_rate': 0.1, 'clf__colsample_bytree': 0.7}"
+Gradient Boosting,slide,0.4136,0.0106,0.3813,0.0164,"{'clf__n_estimators': 80, 'clf__max_depth': 5, 'clf__learning_rate': 0.1}"
+Rừng ngẫu nhiên,slide,0.4102,0.0182,0.3752,0.02,"{'clf__max_depth': 8, 'clf__min_samples_leaf': 30, 'clf__n_estimators': 100}"
+Cây quyết định,slide,0.3886,0.0125,0.3311,0.0157,"{'clf__max_depth': 6, 'clf__min_samples_leaf': 50}"
+KNN,slide,0.3684,0.0106,0.3175,0.0073,{'clf__n_neighbors': 15}
+Naive Bayes,slide,0.3448,0.0158,0.2799,0.0147,"{'priors': [0.5, 0.5]}"

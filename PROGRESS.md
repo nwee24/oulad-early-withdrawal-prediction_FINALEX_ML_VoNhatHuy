@@ -7,14 +7,15 @@
 | Chọn đề tài và dữ liệu OULAD | Hoàn thành | Bộ dữ liệu OULAD từ UCI (7 bảng CSV) |
 | Nghiên cứu tài liệu liên quan | Hoàn thành | Tham khảo Kuzilek et al. (2017) và các nghiên cứu OULAD |
 | Bản đầu của notebook và app (làm bằng công cụ hỗ trợ) | Hoàn thành | Đã được thay thế và lưu trữ trong `ban_cu/` |
-| Notebook mới theo 8 bước chương 2, chỉ dùng thuật toán trong slide, mốc D = 14, 28, 56, 84, mốc triển khai D = 28 | Hoàn thành | Đã chạy xong toàn bộ từ đầu không lỗi (`notebook.ipynb`) |
-| Ứng dụng Streamlit (nhập tay, chọn sinh viên thật, tải CSV) | Hoàn thành bản đầu | Đã đồng bộ đường dẫn `artifacts/` mới (`app.py`) |
-| Đồng bộ app với kết quả mới, thêm tab "Kết quả nghiên cứu" | Hoàn thành | Đã đồng bộ `app.py` với `artifacts/summary.json`, `artifacts/tables/`, `artifacts/sample_students.csv` |
-| Bản cơ sở chỉ dùng thuật toán trong slide, đã kiểm tra | Hoàn thành | Đã sửa 6 lỗi, chạy lại từ đầu `notebook.ipynb`, kiểm tra qua `check_project.py` và `app.py`; lưu tham chiếu tại `baseline_slide/` |
-| Nâng cấp: XGBoost + Stacking | Đang làm | Chuyển sang nhánh `nang-cao` sau khi chốt tag `baseline_slide` |
-| Ứng dụng dự đoán đơn giản | Chưa làm | Nhập thông số, nhận dự đoán (không giữ giao diện so sánh) |
-| README và báo cáo | Chưa làm | Đã có `README.md` khung chuẩn; còn hoàn thiện báo cáo Word/PDF |
-| Slide và chuẩn bị vấn đáp | Chưa làm | Thực hiện sau khi hoàn tất đối chiếu kết quả |
+| Notebook mới theo 8 bước chương 2, chỉ dùng thuật toán trong slide, mốc D = 14, 28, 56, 84, mốc triển khai D = 28 | Hoàn thành | Bản cơ sở (`baseline_slide`), đã được thay thế trên nhánh `nang-cao` bằng bản nâng cấp `XGBoost + Stacking` |
+| Ứng dụng Streamlit (một trang, nhập thông số, xác suất ước tính đã hiệu chỉnh, mức rủi ro, 3 nút ví dụ mẫu, tải CSV) | Hoàn thành | Đã thu gọn thành công cụ dự đoán đơn giản cho cố vấn học tập (`app.py`), lọc 3 nút ví dụ mẫu, đo `form_fidelity.csv`, mở khoảng ô nhập p99 |
+| Đồng bộ app với kết quả mới, thêm tab "Kết quả nghiên cứu" | Đã hủy | Theo định hướng mới ứng dụng chỉ là công cụ dự đoán đơn giản (nhập thông số, nhận dự đoán), không có giao diện so sánh hay tab kết quả nghiên cứu; kết quả nghiên cứu nằm trong `notebook.ipynb` và `report/` |
+| Bản cơ sở chỉ dùng thuật toán trong slide, đã kiểm tra | Hoàn thành | Đã sửa 6 lỗi, chạy lại từ đầu `notebook.ipynb`, kiểm tra qua `check_project.py` và `app.py`; chốt tag `baseline_slide` và lưu tham chiếu tại `baseline_slide/` |
+| Nâng cấp: XGBoost + Stacking | Hoàn thành | Đã nâng cấp `notebook.ipynb` trên nhánh `nang-cao` (so sánh 8 mô hình OOF công bằng, PR-AUC, bootstrap ghép cặp, đối chứng GB slide); chạy sạch từ kernel mới |
+| Hiệu chỉnh xác suất mượt (Sigmoid) | Hoàn thành | Đã thêm `SigmoidCalibrator` vào `custom_transformers.py`, so sánh Isotonic vs Sigmoid theo sai số 10 nhóm decile, lưu `artifacts/models/calibrator.joblib` |
+| Sửa phản ứng thanh trượt (tự tính đặc trưng tương đối) | Hoàn thành | Đã xuất `artifacts/cohort_stats.json`, tự động tính 3 đặc trưng tương đối trong `app.py` (expander "Nâng cao"); `active_days` 2.7% → 94.0%, `total_clicks` 29.0% → 71.7% (còn 28.3% ở học phần click cao do giữ cố định `clicks_last_7d`/`click_*`) |
+| README và báo cáo | Đang làm | Đã cập nhật `README.md` (thêm `cohort_stats.json`), chạy lại `scripts/make_report_tables.py` xuất `report/so_lieu_bao_cao.md` kèm bảng kiểm toán trước/sau; còn hoàn thiện file báo cáo Word/PDF |
+| Slide và chuẩn bị vấn đáp | Chưa làm | Thực hiện sau khi hoàn tất báo cáo |
 
 ## 2. Đã làm được gì (theo 8 bước trong `notebook.ipynb`)
 
@@ -26,18 +27,18 @@
   - Kết quả: `artifacts/figures/step3_withdraw_timing.png`, `step3_dropout_education.png`, `step3_dropout_imd.png`, `step3_dropout_age.png`, `step3_dropout_module.png`, `step3_pca_variance.png`, `step3_pca_2d.png`, `step3_kmeans_elbow.png`, `artifacts/tables/cluster_profiles.csv`
 - **Bước 4 – Chuẩn bị dữ liệu:** Chia train/test 80/20 theo `id_student` (`GroupShuffleSplit`), thiết lập `ColumnTransformer` tiền xử lý, chạy bảng kiểm tra chống rò rỉ dữ liệu và thống kê cân bằng lớp.
   - Kết quả: `artifacts/tables/leakage_check.csv`, `artifacts/figures/step4_class_balance.png`
-- **Bước 5 – Chọn mô hình (tại `D = 28`):** Thí nghiệm nhóm đặc trưng (Tĩnh, Tĩnh+Hành vi, Tất cả) và so sánh 6 mô hình ML cổ điển trong slide bằng `GroupKFold` (3-fold) trên tập train.
-  - Kết quả: `artifacts/tables/ablation.csv`, `artifacts/figures/step5_model_comparison.png`
-- **Bước 6 – Tinh chỉnh siêu tham số (tại `D = 28`):** `GridSearchCV` cho Random Forest và `RandomizedSearchCV` cho Gradient Boosting với xử lý lệch lớp; chọn mô hình triển khai tốt nhất theo CV F1 để tái sử dụng tham số cho các mốc `D` còn lại.
+- **Bước 5 – Chọn mô hình (tại `D = 28`):** So sánh công bằng 6 mô hình slide + `XGBoost` + `Stacking` bằng `GroupKFold` (3-fold) trên tập train với ngưỡng tối ưu trên OOF gộp và `PR-AUC`.
+  - Kết quả: `artifacts/tables/model_comparison.csv`, `artifacts/figures/step5_model_comparison.png`
+- **Bước 6 – Quy tắc chọn mô hình, ngưỡng OOF & hiệu chỉnh (tại `D = 28`):** Chọn mô hình triển khai theo quy tắc trên CV F1, chọn ngưỡng quyết định OOF (kèm đối chứng `Gradient Boosting` slide), fit cả `IsotonicRegression` và `SigmoidCalibrator` trên OOF tập train.
   - Kết quả: `artifacts/models/best_model.joblib`
-- **Bước 7 – Trình bày & Đánh giá trên tập test:** Đánh giá 1 lần trên test cho từng mốc `D`, so sánh với mô hình nền, phân tích lỗi FN vs TP, bảng cảnh báo top-k% (5/10/20/30%), phân mức rủi ro theo phân vị 70/90, khái quát theo năm học (train 2013 → test 2014), độ quan trọng đặc trưng, sơ đồ cây quyết định độ sâu 3, và thống kê theo nhóm nhân khẩu học.
-  - Kết quả: `artifacts/tables/evaluation_results.csv`, `top_k_alerts.csv`, `results_by_deadline.csv`, `results_by_year.csv`, `feature_importance.csv`, `results_by_group.csv`, `artifacts/figures/step7_confusion_matrices.png`, `step7_risk_levels.png`, `step7_metrics_by_deadline.png`, `step7_feature_importance.png`, `step7_decision_tree.png`
-- **Bước 8 – Triển khai & Tổng kết:** Lưu các artifacts phục vụ ứng dụng, tổng hợp cấu hình vào `summary.json`, vẽ hình tổng kết 4 ô và ghi nhận các hạn chế.
-  - Kết quả: `artifacts/models/kmeans.joblib`, `artifacts/models/preprocessor.joblib`, `artifacts/summary.json`, `artifacts/defaults_median.json`, `artifacts/feature_names.txt`, `artifacts/sample_students.csv`, `artifacts/figures/step8_summary_figure.png`
+- **Bước 7 – Trình bày & Đánh giá trên tập test:** Đánh giá 1 lần trên test cho từng mốc `D`, so sánh với mô hình nền và bản cơ sở (`baseline_slide/`) qua Bootstrap ghép cặp 1,000 lần, đối chiếu hiệu chỉnh 10 nhóm decile (`calibration_deciles.csv`), thí nghiệm ablation với mô hình triển khai, phân tích lỗi FN vs TP, bảng cảnh báo top-k%, mức rủi ro theo phân vị 70/90, khái quát theo năm học (2013 → 2014), độ quan trọng đặc trưng, sơ đồ cây quyết định và thống kê theo nhóm.
+  - Kết quả: `artifacts/tables/evaluation_results.csv`, `upgrade_vs_baseline.csv`, `calibration_deciles.csv`, `ablation.csv`, `top_k_alerts.csv`, `results_by_deadline.csv`, `results_by_year.csv`, `feature_importance.csv`, `results_by_group.csv`, `artifacts/figures/step7_*.png`
+- **Bước 8 – Triển khai & Tổng kết:** Lưu `calibrator.joblib`, `kmeans.joblib`, `preprocessor.joblib`, `summary.json`, `defaults_median.json`, `feature_names.txt`, 300 mẫu `sample_students.csv`, vẽ hình tổng kết 4 ô.
+  - Kết quả: `artifacts/models/calibrator.joblib`, `artifacts/models/kmeans.joblib`, `artifacts/models/preprocessor.joblib`, `artifacts/summary.json`, `artifacts/defaults_median.json`, `artifacts/feature_names.txt`, `artifacts/sample_students.csv`, `artifacts/figures/step8_summary_figure.png`
 
 ## 3. Các quyết định đã chốt và lý do
 
-- **Chỉ dùng thuật toán trong slide môn học:** Đảm bảo đúng phạm vi giáo trình (`GaussianNB`, `KNeighborsClassifier`, `DecisionTreeClassifier`, `LinearSVC`, `RandomForestClassifier`, `GradientBoostingClassifier`, `KMeans`, `PCA`), không dùng Deep Learning hay thư viện ngoài (`xgboost`, `lightgbm`, `imbalanced-learn`, `shap`, `optuna`).
+- **Giai đoạn 1 (mốc `baseline_slide`) chỉ dùng thuật toán trong slide môn học:** Đảm bảo đúng phạm vi giáo trình (`GaussianNB`, `KNeighborsClassifier`, `DecisionTreeClassifier`, `LinearSVC`, `RandomForestClassifier`, `GradientBoostingClassifier`, `KMeans`, `PCA`), không dùng Deep Learning hay các thư viện ngoài ở mốc cơ sở.
 - **Mốc thời gian `D = 14, 28, 56, 84` (triển khai `D = 28`):** Theo tài liệu OULAD, phản ánh các tuần học đầu khóa (2, 4, 8, 12 tuần) để cân bằng giữa tính sớm của cảnh báo và đủ tín hiệu hành vi.
 - **Chia train/test và CV theo `id_student` (`GroupShuffleSplit`, `GroupKFold`):** Một sinh viên có thể đăng ký nhiều học phần; tách theo `id_student` để tránh rò rỉ dữ liệu cùng sinh viên giữa train và test/validation.
 - **Chống rò rỉ theo mốc thời gian:** Cắt mọi bảng (`studentVle`, `studentAssessment`, `studentRegistration`) theo mốc `D` trước khi tổng hợp đặc trưng; loại sinh viên đã hủy đăng ký trước/tại `D`; loại bài `is_banked == 1` nộp sau `D`; không đưa `final_result` và `date_unregistration` vào đặc trưng; chỉ fit scaler/encoder/K-Means trên train.
@@ -46,16 +47,19 @@
 
 ## 4. Việc tiếp theo
 
-1. Chạy lại `notebook.ipynb` trong Jupyter/VS Code để lưu cell outputs trực tiếp vào file `.ipynb` (giúp xem biểu đồ và bảng ngay trên giao diện web GitHub).
-2. Hoàn tất kiểm tra và đối chiếu số liệu từ `artifacts/tables/` để đưa vào báo cáo.
-3. Tiếp tục đồng bộ tab "Kết quả nghiên cứu" trên `app.py` (khi mở lại tác vụ đang tạm dừng).
-4. Hoàn thiện báo cáo cuối kỳ, slide và chuẩn bị vấn đáp.
+1. Chốt các thay đổi Giai đoạn B–C (hoặc xử lý bổ sung B7 nếu có) và ghi mốc tag lên GitHub theo quy trình.
+2. Hoàn thiện báo cáo Word/PDF từ số liệu trong `report/so_lieu_bao_cao.md`.
+3. Chuẩn bị slide thuyết trình và bộ câu hỏi vấn đáp.
 
 ## 5. Nhật ký
 
 - `2026-11-25` | Hoàn tất tái cấu trúc `notebook.ipynb` theo 8 bước chương 2, chuẩn hóa cấu trúc thư mục `artifacts/` (`models/`, `tables/`, `figures/`) và `cache/`, chạy lại toàn bộ notebook không lỗi, kiểm tra 50/50 file qua `check_project.py` và kiểm tra `app.py` ở chế độ headless.
 - `2026-11-25` | Thiết lập `.gitignore`, viết `README.md` và `PROGRESS.md`, tổ chức commit theo từng mốc và chuẩn bị đẩy lên GitHub.
-- `2026-12-01` | Chốt mốc bản cơ sở chỉ dùng thuật toán trong slide đã kiểm tra (`notebook.ipynb`, `app.py`, `artifacts/`, `baseline_slide/`), cập nhật `PROGRESS.md` và chuẩn bị gắn tag `baseline_slide` trước khi mở nhánh `nang-cao`.
+- `2026-12-01` | Chốt mốc bản cơ sở chỉ dùng thuật toán trong slide đã kiểm tra (`notebook.ipynb`, `app.py`, `artifacts/`, `baseline_slide/`), cập nhật `PROGRESS.md` và gắn tag `baseline_slide` trước khi mở nhánh `nang-cao`.
+- `2026-12-02` | Nâng cấp `notebook.ipynb` trên nhánh `nang-cao`: thử nghiệm nhóm đặc trưng Xu hướng theo thời gian, so sánh công bằng 8 mô hình (6 slide + `XGBoost` + `Stacking`), kiểm định Bootstrap ghép cặp và hiệu chỉnh xác suất.
+- `2026-12-10` | Lập `docs/bao_cao_hien_trang.md`, commit chốt mốc `moc-nang-cap-notebook` và `moc-ung-dung-v1`; thêm `SigmoidCalibrator` (hiệu chỉnh mượt), thu gọn `app.py` còn 1 trang kèm `form_fidelity.csv` và khoảng p99, tạo `scripts/make_report_tables.py`, xuất `report/so_lieu_bao_cao.md`, cập nhật `README.md` và `PROGRESS.md`.
+- `2026-12-10` | Rà soát lại bảng tiến độ đúng thực tế (ghi `Đã hủy` cho việc thêm tab Kết quả nghiên cứu, đánh dấu `Sửa phản ứng thanh trượt` = `Đang làm`) và bắt đầu bước khắc phục B7.
+- `2026-12-10` | Hoàn tất B7: kiểm toán trước (`slider_audit_truoc.csv`), xuất `cohort_stats.json`, cập nhật `app.py` tự tính 3 đặc trưng tương đối, kiểm toán sau (`slider_audit_sau.csv`, `form_fidelity.csv`), cập nhật `README.md` và `report/so_lieu_bao_cao.md`.
 
 ## 6. Quy trình duy trì từ nay
 

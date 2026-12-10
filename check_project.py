@@ -31,11 +31,13 @@ REQUIRED_FILES = [
     CACHE_DIR / "features_D84.pkl",
     # Artifacts gốc
     ART_DIR / "summary.json",
+    ART_DIR / "cohort_stats.json",
     ART_DIR / "defaults_median.json",
     ART_DIR / "feature_names.txt",
     ART_DIR / "sample_students.csv",
     # Models
     MODEL_DIR / "best_model.joblib",
+    MODEL_DIR / "calibrator.joblib",
     MODEL_DIR / "kmeans.joblib",
     MODEL_DIR / "preprocessor.joblib",
     # Tables
@@ -50,6 +52,11 @@ REQUIRED_FILES = [
     TABLE_DIR / "results_by_year.csv",
     TABLE_DIR / "feature_importance.csv",
     TABLE_DIR / "results_by_group.csv",
+    TABLE_DIR / "calibration_deciles.csv",
+    TABLE_DIR / "upgrade_vs_baseline.csv",
+    TABLE_DIR / "form_fidelity.csv",
+    TABLE_DIR / "slider_audit_truoc.csv",
+    TABLE_DIR / "slider_audit_sau.csv",
     # Figures
     FIG_DIR / "step3_withdraw_timing.png",
     FIG_DIR / "step3_dropout_education.png",

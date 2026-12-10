@@ -6,9 +6,11 @@ Kết quả được đóng gói thành ứng dụng web Streamlit hỗ trợ gi
 
 ## Phạm vi dự án
 
-- **Chỉ sử dụng Học máy cổ điển (Machine Learning thuần)**, tuyệt đối không dùng Deep Learning hay các thư viện ngoài giáo trình (`xgboost`, `lightgbm`, `imbalanced-learn`, `shap`, `optuna`).
-- **Thuật toán sử dụng (theo slide môn học):** Naive Bayes (`GaussianNB`), KNN (`KNeighborsClassifier`), Cây quyết định (`DecisionTreeClassifier`), SVM tuyến tính (`LinearSVC`), Random Forest (`RandomForestClassifier`), Gradient Boosting (`GradientBoostingClassifier`), K-Means (`KMeans`), và PCA (`PCA`).
-- **Chỉ số đánh giá:** Confusion Matrix, Accuracy, Precision, Recall, F1 (lớp dương = *Thôi học*). Toàn bộ số liệu và biểu đồ chi tiết xem tại `artifacts/tables/` và `artifacts/figures/`.
+- **Chỉ sử dụng Học máy thuần (Machine Learning cổ điển + Gradient Boosting cây quyết định)**, tuyệt đối không dùng Deep Learning hay mạng nơ-ron. Theo sự cho phép của giảng viên hướng dẫn (được dùng thuật toán ngoài giáo trình miễn là thuần ML), dự án nâng cấp từ mốc cơ sở slide (`baseline_slide/`) bằng cách bổ sung **XGBoost** và kết hợp các mô hình qua **Stacking** (Chương 6 giáo trình).
+- **Thuật toán sử dụng:**
+  - *Trong slide môn học:* Naive Bayes (`GaussianNB`), KNN (`KNeighborsClassifier`), Cây quyết định (`DecisionTreeClassifier`), SVM tuyến tính (`LinearSVC`), Random Forest (`RandomForestClassifier`), Gradient Boosting (`GradientBoostingClassifier`), K-Means (`KMeans`), PCA (`PCA`).
+  - *Nâng cấp (thuần ML):* `XGBoost` (`XGBClassifier`), `StackingClassifier` kết hợp các mô hình tầng 1 (`XGBoost`, `Random Forest`, `SVM tuyến tính`), và Hồi quy Logistic (`LogisticRegression`) dùng làm bộ gộp tầng 2 của Stacking và hiệu chỉnh xác suất mượt (Sigmoid / Platt).
+- **Chỉ số đánh giá:** Confusion Matrix, Accuracy, Precision, Recall, F1, PR-AUC (lớp dương = *Thôi học*), kèm kiểm định Bootstrap ghép cặp và hiệu chỉnh xác suất theo 10 nhóm decile. Toàn bộ số liệu và biểu đồ chi tiết xem tại `artifacts/tables/`, `artifacts/figures/`, và `report/so_lieu_bao_cao.md`.
 
 ## Cấu trúc thư mục
 
@@ -16,19 +18,25 @@ Kết quả được đóng gói thành ứng dụng web Streamlit hỗ trợ gi
 FINALEX/
 ├── dataset/                    # Bộ dữ liệu OULAD tải từ UCI (7 file CSV, không đẩy lên Git)
 ├── cache/                      # Cache đặc trưng theo mốc D (không đẩy lên Git)
+├── baseline_slide/             # Mốc tham chiếu bản cơ sở chỉ dùng thuật toán trong slide (không sửa)
 ├── artifacts/
-│   ├── models/                 # best_model.joblib, kmeans.joblib, preprocessor.joblib
-│   ├── tables/                 # Các bảng kết quả (.csv)
+│   ├── models/                 # best_model.joblib, calibrator.joblib, kmeans.joblib, preprocessor.joblib
+│   ├── tables/                 # Các bảng kết quả (.csv) gồm model_comparison, upgrade_vs_baseline, calibration_deciles, form_fidelity...
 │   ├── figures/                # Biểu đồ từng bước (step3_*, step4_*, step5_*, step7_*, step8_*)
 │   ├── summary.json            # Tổng hợp cấu hình và kết quả chạy
+│   ├── cohort_stats.json       # Thống kê theo học phần & đợt học để tự tính đặc trưng tương đối trên app
 │   ├── defaults_median.json    # Giá trị mặc định cho form dự đoán
 │   ├── feature_names.txt       # Danh sách tên đặc trưng
-│   └── sample_students.csv     # Tập mẫu sinh viên phục vụ thử nghiệm trên app
-├── custom_transformers.py      # Định nghĩa ClusterAdder cho Pipeline
-├── notebook.ipynb              # Notebook chính gồm 8 bước xử lý, huấn luyện và đánh giá
-├── app.py                      # Ứng dụng Streamlit cảnh báo sớm
+│   └── sample_students.csv     # 300 mẫu sinh viên ngẫu nhiên từ tập kiểm tra
+├── scripts/
+│   └── make_report_tables.py   # Script xuất tự động các bảng số liệu từ artifacts sang report/
+├── report/
+│   └── so_lieu_bao_cao.md      # Bảng số liệu tổng hợp phục vụ viết báo cáo (sinh tự động)
+├── custom_transformers.py      # Định nghĩa ClusterAdder và SigmoidCalibrator cho Pipeline/joblib
+├── notebook.ipynb              # Notebook chính gồm 8 bước xử lý, huấn luyện, hiệu chỉnh và đánh giá
+├── app.py                      # Ứng dụng Streamlit cảnh báo sớm (1 trang dự đoán cho cố vấn học tập)
 ├── check_project.py            # Script kiểm tra đầy đủ file đầu vào/đầu ra
-├── requirements.txt            # Phiên bản thư viện đã ghim
+├── requirements.txt            # Phiên bản thư viện đã ghim (gồm scikit-learn và xgboost)
 ├── PROGRESS.md                 # Bảng theo dõi tiến độ từng bước
 └── README.md                   # Tài liệu hướng dẫn dự án
 ```
@@ -81,3 +89,7 @@ FINALEX/
 - **Môn học:** Machine Learning
 - **Lớp:** 24AI
 - **Giảng viên hướng dẫn:** Nguyễn Sĩ Thìn
+
+## Công cụ hỗ trợ
+
+`[điền]`

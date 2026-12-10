@@ -36,6 +36,7 @@ REQUIRED_FILES = [
     ART_DIR / "sample_students.csv",
     # Models
     MODEL_DIR / "best_model.joblib",
+    MODEL_DIR / "calibrator.joblib",
     MODEL_DIR / "kmeans.joblib",
     MODEL_DIR / "preprocessor.joblib",
     # Tables

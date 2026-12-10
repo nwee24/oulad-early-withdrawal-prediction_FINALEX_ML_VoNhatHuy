@@ -21,7 +21,7 @@ ART_DIR = BASE_DIR / "artifacts"
 MODEL_DIR = ART_DIR / "models"
 TABLE_DIR = ART_DIR / "tables"
 sys.path.insert(0, str(BASE_DIR))
-from custom_transformers import ClusterAdder  # noqa: F401
+from custom_transformers import ClusterAdder, SigmoidCalibrator  # noqa: F401
 
 st.set_page_config(
     page_title="Cảnh báo Sớm Thôi học – OULAD",
@@ -134,6 +134,11 @@ if SAMPLE_STUDENTS is None:
 
 CLUSTER_PROFILES = load_csv_safe(str(TABLE_DIR / "cluster_profiles.csv"))
 
+COHORT_STATS = load_json_safe(str(ART_DIR / "cohort_stats.json"))
+if COHORT_STATS is None:
+    st.warning("Thiếu file `artifacts/cohort_stats.json`. Các đặc trưng tương đối sẽ dùng giá trị dự phòng.")
+    COHORT_STATS = {}
+
 DEPLOY_D = int(SUMMARY.get("deploy_D", SUMMARY.get("best_deadline_D", 28)))
 BEST_MODEL_NAME = str(SUMMARY.get("best_model", "Stacking"))
 
@@ -204,25 +209,59 @@ def classify_risk(p_raw):
     return "Cao", "#DC2626", "#FEE2E2", "#B91C1C", "cao"
 
 
-def pick_three_sample_indices():
-    """Chọn 3 sinh viên thật đại diện mức Thấp, Trung bình, Cao theo điểm thô."""
-    if SAMPLE_STUDENTS.empty:
-        return {}
-    picks = {}
-    masks = {
-        "Thấp": P_RAW_SAMPLE < RISK_LOW,
-        "Trung bình": (P_RAW_SAMPLE >= RISK_LOW) & (P_RAW_SAMPLE < RISK_HIGH),
-        "Cao": P_RAW_SAMPLE >= RISK_HIGH,
+def _widget_bounds():
+    """Mở khoảng ô nhập theo phân vị 99 (và 1) của dữ liệu mẫu; số ngày không vượt DEPLOY_D."""
+    def _p99_int(col, base_hi, cap=None):
+        hi = base_hi
+        if not SAMPLE_STUDENTS.empty and col in SAMPLE_STUDENTS.columns:
+            val = pd.to_numeric(SAMPLE_STUDENTS[col], errors="coerce").dropna()
+            if len(val) > 0:
+                hi = max(base_hi, int(np.ceil(float(np.quantile(val, 0.99)))))
+        return min(hi, cap) if cap is not None else hi
+
+    def _p99_flt(col, base_hi):
+        hi = base_hi
+        if not SAMPLE_STUDENTS.empty and col in SAMPLE_STUDENTS.columns:
+            val = pd.to_numeric(SAMPLE_STUDENTS[col], errors="coerce").dropna()
+            if len(val) > 0:
+                hi = max(base_hi, round(float(np.quantile(val, 0.99)), 1))
+        return hi
+
+    def _p01_int(col, base_lo):
+        lo = base_lo
+        if not SAMPLE_STUDENTS.empty and col in SAMPLE_STUDENTS.columns:
+            val = pd.to_numeric(SAMPLE_STUDENTS[col], errors="coerce").dropna()
+            if len(val) > 0:
+                lo = min(base_lo, int(np.floor(float(np.quantile(val, 0.01)))))
+        return lo
+
+    def _p01_flt(col, base_lo):
+        lo = base_lo
+        if not SAMPLE_STUDENTS.empty and col in SAMPLE_STUDENTS.columns:
+            val = pd.to_numeric(SAMPLE_STUDENTS[col], errors="coerce").dropna()
+            if len(val) > 0:
+                lo = min(base_lo, round(float(np.quantile(val, 0.01)), 1))
+        return lo
+
+    return {
+        "prev_hi": _p99_int("num_of_prev_attempts", 6),
+        "credits_hi": _p99_int("studied_credits", 240),
+        "reg_lo": _p01_int("date_registration", -300),
+        "reg_hi": _p99_int("date_registration", 30),
+        "clicks_hi": _p99_int("total_clicks", 1500),
+        "active_hi": DEPLOY_D,
+        "clicks7_hi": _p99_int("clicks_last_7d", 300),
+        "recency_hi": DEPLOY_D,
+        "rel_score_lo": _p01_flt("relative_score_z", -3.0),
+        "rel_score_hi": _p99_flt("relative_score_z", 3.0),
+        "rel_clicks_hi": _p99_flt("relative_clicks", 10.0),
+        "rel_active_hi": _p99_flt("relative_active_days", 5.0),
+        "due_hi": _p99_int("n_assessments_due", 10),
+        "sub_hi": _p99_int("n_submitted", 10),
     }
-    for name, m in masks.items():
-        idxs = np.where(m)[0]
-        if len(idxs) > 0:
-            order = idxs[np.argsort(P_RAW_SAMPLE[idxs])]
-            picks[name] = int(order[len(order) // 2])
-    return picks
 
 
-SAMPLE_PICKS = pick_three_sample_indices()
+BOUNDS = _widget_bounds()
 
 DEFAULT_TOTAL_CLICKS = float(DEFS.get("total_clicks", 179.0))
 CLICK_BREAKDOWN_KEYS = [
@@ -237,6 +276,145 @@ AGE_LABELS = ["Dưới 35", "35-55", "Trên 55"]
 EDU_LABELS = ["Chưa có bằng", "Dưới A Level", "A Level/tương đương", "Đại học", "Sau đại học"]
 
 
+def compute_relative_features(code_module, code_presentation, total_clicks, active_days, score_mean):
+    """Tính đặc trưng tương đối theo đúng công thức Cell 9 và thống kê trong cohort_stats.json."""
+    by_coh = COHORT_STATS.get("by_cohort", {})
+    fb = COHORT_STATS.get("fallback", {})
+    st_c = by_coh.get(f"{code_module}__{code_presentation}", fb)
+    med_c = float(st_c.get("med_total_clicks", DEFS.get("total_clicks", 179.0)))
+    med_a = float(st_c.get("med_active_days", DEFS.get("active_days", 10.0)))
+    mean_s = float(st_c.get("mean_score_mean", DEFS.get("score_mean", 50.0)))
+    std_s = float(st_c.get("std_score_mean", 35.0))
+    rel_clicks = float(total_clicks) / (med_c + 1e-9)
+    rel_active = float(active_days) / (med_a + 1e-9)
+    rel_score_z = (float(score_mean) - mean_s) / (std_s + 1e-9)
+    return rel_clicks, rel_active, rel_score_z
+
+
+def _build_row_from_inputs(vals):
+    """Dựng 1 dòng dữ liệu đầu vào từ từ điển giá trị ô nhập + trung vị cho cột ẩn."""
+    row = dict(DEFS)
+    row["age_band_ord"] = int(vals["age_band_ord"])
+    row["highest_education_ord"] = int(vals["highest_education_ord"])
+    row["imd_band_ord"] = int(vals["imd_band_ord"])
+    row["num_of_prev_attempts"] = int(vals["num_of_prev_attempts"])
+    row["studied_credits"] = int(vals["studied_credits"])
+    row["date_registration"] = int(vals["date_registration"])
+    row["late_registration"] = 1 if row["date_registration"] > 0 else 0
+
+    total = float(vals["total_clicks"])
+    active = float(vals["active_days"])
+    row["total_clicks"] = total
+    row["active_days"] = active
+    row["clicks_last_7d"] = float(vals["clicks_last_7d"])
+    row["last_active_recency"] = float(vals["last_active_recency"])
+
+    due = float(vals["n_assessments_due"])
+    sub = float(vals["n_submitted"])
+    score = float(vals["score_mean"])
+    if vals.get("auto_relative", True) and COHORT_STATS:
+        rc, ra, rz = compute_relative_features(
+            vals["code_module"], vals["code_presentation"], total, active, score
+        )
+        row["relative_clicks"] = rc
+        row["relative_active_days"] = ra
+        row["relative_score_z"] = rz
+    else:
+        row["relative_score_z"] = float(vals["relative_score_z"])
+        row["relative_clicks"] = float(vals["relative_clicks"])
+        row["relative_active_days"] = float(vals["relative_active_days"])
+    row["n_assessments_due"] = due
+    row["n_submitted"] = sub
+    row["submission_rate"] = (sub / due) if due > 0 else 0.0
+    row["score_mean"] = score
+    row["weighted_score_mean"] = score if sub > 0 else 0.0
+    row["score_max"] = max(score, float(DEFS.get("score_max", score))) if sub > 0 else 0.0
+    row["score_min"] = min(score, float(DEFS.get("score_min", score))) if sub > 0 else 0.0
+
+    row["avg_clicks_per_active_day"] = total / max(active, 1.0)
+    row["regularity_ratio"] = active / max(float(DEPLOY_D), 1.0)
+    row["has_vle_activity"] = 1 if total > 0 else 0
+    scale = total / DEFAULT_TOTAL_CLICKS if DEFAULT_TOTAL_CLICKS > 0 else 1.0
+    for k in CLICK_BREAKDOWN_KEYS:
+        if k in DEFS:
+            row[k] = float(DEFS[k]) * scale
+
+    gender_code = vals["gender"]
+    dis_code = vals["disability"]
+    row["imd_x_logclicks"] = float(row["imd_band_ord"]) * float(np.log1p(total))
+    row["credits_x_clicks"] = float(row["studied_credits"]) * total
+    row["disability_x_active"] = (1.0 if dis_code == "Y" else 0.0) * active
+
+    full = {c: float(row.get(c, 0.0)) for c in SO_COLS}
+    full.update({
+        "gender": gender_code,
+        "disability": dis_code,
+        "code_module": vals["code_module"],
+        "code_presentation": vals["code_presentation"],
+    })
+    return full
+
+
+def _sample_row_to_inputs(r):
+    """Ánh xạ 1 dòng sample_students.csv sang đúng bộ giá trị ô nhập (đã ép vào BOUNDS)."""
+    mod = str(r.get("code_module", "BBB"))
+    pres = str(r.get("code_presentation", "2013J"))
+    due = clamp(int(round(float(r.get("n_assessments_due", 1)))), 0, BOUNDS["due_hi"])
+    sub = clamp(int(round(float(r.get("n_submitted", 0)))), 0, BOUNDS["sub_hi"])
+    return {
+        "age_band_ord": clamp(int(round(float(r.get("age_band_ord", 0)))), 0, 2),
+        "gender": "M" if str(r.get("gender", "M")) == "M" else "F",
+        "disability": "Y" if str(r.get("disability", "N")) == "Y" else "N",
+        "highest_education_ord": clamp(int(round(float(r.get("highest_education_ord", 2)))), 0, 4),
+        "imd_band_ord": clamp(int(round(float(r.get("imd_band_ord", 4)))), 0, 9),
+        "num_of_prev_attempts": clamp(int(round(float(r.get("num_of_prev_attempts", 0)))), 0, BOUNDS["prev_hi"]),
+        "studied_credits": clamp(int(round(float(r.get("studied_credits", 60)))), 30, BOUNDS["credits_hi"]),
+        "date_registration": clamp(int(round(float(r.get("date_registration", -30)))), BOUNDS["reg_lo"], BOUNDS["reg_hi"]),
+        "code_module": mod if mod in MODULES else "BBB",
+        "code_presentation": pres if pres in PRESENTATIONS else "2013J",
+        "total_clicks": clamp(int(round(float(r.get("total_clicks", 0)))), 0, BOUNDS["clicks_hi"]),
+        "active_days": clamp(int(round(float(r.get("active_days", 0)))), 0, BOUNDS["active_hi"]),
+        "clicks_last_7d": clamp(int(round(float(r.get("clicks_last_7d", 0)))), 0, BOUNDS["clicks7_hi"]),
+        "last_active_recency": clamp(int(round(float(r.get("last_active_recency", DEPLOY_D)))), 0, BOUNDS["recency_hi"]),
+        "relative_score_z": clamp(round(float(r.get("relative_score_z", 0.0)), 2), BOUNDS["rel_score_lo"], BOUNDS["rel_score_hi"]),
+        "relative_clicks": clamp(round(float(r.get("relative_clicks", 1.0)), 2), 0.0, BOUNDS["rel_clicks_hi"]),
+        "relative_active_days": clamp(round(float(r.get("relative_active_days", 1.0)), 2), 0.0, BOUNDS["rel_active_hi"]),
+        "n_assessments_due": due,
+        "n_submitted": min(sub, due) if due > 0 else sub,
+        "score_mean": clamp(int(round(float(r.get("score_mean", 0)))), 0, 100),
+    }
+
+
+@st.cache_data(show_spinner=False)
+def _sample_form_raw_scores():
+    if SAMPLE_STUDENTS.empty:
+        return np.array([])
+    form_rows = [_build_row_from_inputs(_sample_row_to_inputs(r)) for _, r in SAMPLE_STUDENTS.iterrows()]
+    df_form = pd.DataFrame(form_rows)[SO_COLS + NOM_COLS]
+    return MODEL.predict_proba(df_form)[:, 1]
+
+
+P_FORM_RAW_SAMPLE = _sample_form_raw_scores()
+
+
+def pick_three_sample_indices():
+    """Chọn 3 sinh viên thật sao cho mức rủi ro từ DÒNG GỐC và DÒNG DỰNG TỪ Ô NHẬP đều khớp nhãn nút."""
+    if SAMPLE_STUDENTS.empty or len(P_FORM_RAW_SAMPLE) == 0:
+        return {}
+    picks = {}
+    orig_labels = np.array([classify_risk(float(x))[0] for x in P_RAW_SAMPLE])
+    form_labels = np.array([classify_risk(float(x))[0] for x in P_FORM_RAW_SAMPLE])
+    for name in ("Thấp", "Trung bình", "Cao"):
+        idxs = np.where((orig_labels == name) & (form_labels == name))[0]
+        if len(idxs) > 0:
+            order = idxs[np.argsort(P_RAW_SAMPLE[idxs])]
+            picks[name] = int(order[len(order) // 2])
+    return picks
+
+
+SAMPLE_PICKS = pick_three_sample_indices()
+
+
 def default_widget_values():
     """Giá trị mặc định lấy từ defaults_median.json, ép vào khoảng hợp lệ."""
     return {
@@ -245,56 +423,57 @@ def default_widget_values():
         "disability": "Y" if str(DEFS.get("disability", "N")) == "Y" else "N",
         "highest_education_ord": clamp(int(round(float(DEFS.get("highest_education_ord", 2)))), 0, 4),
         "imd_band_ord": clamp(int(round(float(DEFS.get("imd_band_ord", 4)))), 0, 9),
-        "num_of_prev_attempts": clamp(int(round(float(DEFS.get("num_of_prev_attempts", 0)))), 0, 6),
-        "studied_credits": clamp(int(round(float(DEFS.get("studied_credits", 60)))), 30, 240),
-        "date_registration": clamp(int(round(float(DEFS.get("date_registration", -53)))), -300, 30),
+        "num_of_prev_attempts": clamp(int(round(float(DEFS.get("num_of_prev_attempts", 0)))), 0, BOUNDS["prev_hi"]),
+        "studied_credits": clamp(int(round(float(DEFS.get("studied_credits", 60)))), 30, BOUNDS["credits_hi"]),
+        "date_registration": clamp(int(round(float(DEFS.get("date_registration", -53)))), BOUNDS["reg_lo"], BOUNDS["reg_hi"]),
         "code_module": str(DEFS.get("code_module", "BBB")) if str(DEFS.get("code_module", "BBB")) in MODULES else "BBB",
         "code_presentation": str(DEFS.get("code_presentation", "2013J")) if str(DEFS.get("code_presentation", "2013J")) in PRESENTATIONS else "2013J",
-        "total_clicks": clamp(int(round(float(DEFS.get("total_clicks", 179)))), 0, 1500),
-        "active_days": clamp(int(round(float(DEFS.get("active_days", 10)))), 0, DEPLOY_D),
-        "clicks_last_7d": clamp(int(round(float(DEFS.get("clicks_last_7d", 25)))), 0, 300),
-        "last_active_recency": clamp(int(round(float(DEFS.get("last_active_recency", 2)))), 0, DEPLOY_D),
-        "relative_score_z": clamp(round(float(DEFS.get("relative_score_z", 0.0)), 2), -3.0, 3.0),
-        "relative_clicks": clamp(round(float(DEFS.get("relative_clicks", 1.0)), 2), 0.0, 10.0),
-        "relative_active_days": clamp(round(float(DEFS.get("relative_active_days", 1.0)), 2), 0.0, 5.0),
-        "n_assessments_due": clamp(int(round(float(DEFS.get("n_assessments_due", 1)))), 0, 10),
-        "n_submitted": clamp(int(round(float(DEFS.get("n_submitted", 1)))), 0, 10),
+        "total_clicks": clamp(int(round(float(DEFS.get("total_clicks", 179)))), 0, BOUNDS["clicks_hi"]),
+        "active_days": clamp(int(round(float(DEFS.get("active_days", 10)))), 0, BOUNDS["active_hi"]),
+        "clicks_last_7d": clamp(int(round(float(DEFS.get("clicks_last_7d", 25)))), 0, BOUNDS["clicks7_hi"]),
+        "last_active_recency": clamp(int(round(float(DEFS.get("last_active_recency", 2)))), 0, BOUNDS["recency_hi"]),
+        "relative_score_z": clamp(round(float(DEFS.get("relative_score_z", 0.0)), 2), BOUNDS["rel_score_lo"], BOUNDS["rel_score_hi"]),
+        "relative_clicks": clamp(round(float(DEFS.get("relative_clicks", 1.0)), 2), 0.0, BOUNDS["rel_clicks_hi"]),
+        "relative_active_days": clamp(round(float(DEFS.get("relative_active_days", 1.0)), 2), 0.0, BOUNDS["rel_active_hi"]),
+        "n_assessments_due": clamp(int(round(float(DEFS.get("n_assessments_due", 1)))), 0, BOUNDS["due_hi"]),
+        "n_submitted": clamp(int(round(float(DEFS.get("n_submitted", 1)))), 0, BOUNDS["sub_hi"]),
         "score_mean": clamp(int(round(float(DEFS.get("score_mean", 68)))), 0, 100),
     }
 
 
 def apply_sample_student_to_state(idx):
     """Điền toàn bộ ô nhập trong st.session_state từ 1 dòng thật trong sample_students.csv."""
-    r = SAMPLE_STUDENTS.iloc[idx]
-    st.session_state["inp_age"] = clamp(int(round(float(r.get("age_band_ord", 0)))), 0, 2)
-    st.session_state["inp_gender"] = "Nam" if str(r.get("gender", "M")) == "M" else "Nữ"
-    st.session_state["inp_disability"] = "Có" if str(r.get("disability", "N")) == "Y" else "Không"
-    st.session_state["inp_edu"] = clamp(int(round(float(r.get("highest_education_ord", 2)))), 0, 4)
-    st.session_state["inp_imd"] = clamp(int(round(float(r.get("imd_band_ord", 4)))), 0, 9)
-    st.session_state["inp_prev"] = clamp(int(round(float(r.get("num_of_prev_attempts", 0)))), 0, 6)
-    st.session_state["inp_credits"] = clamp(int(round(float(r.get("studied_credits", 60)))), 30, 240)
-    st.session_state["inp_reg"] = clamp(int(round(float(r.get("date_registration", -30)))), -300, 30)
-    mod = str(r.get("code_module", "BBB"))
-    st.session_state["inp_module"] = mod if mod in MODULES else "BBB"
-    pres = str(r.get("code_presentation", "2013J"))
-    st.session_state["inp_pres"] = pres if pres in PRESENTATIONS else "2013J"
-    st.session_state["inp_clicks"] = clamp(int(round(float(r.get("total_clicks", 0)))), 0, 1500)
-    st.session_state["inp_active"] = clamp(int(round(float(r.get("active_days", 0)))), 0, DEPLOY_D)
-    st.session_state["inp_clicks7"] = clamp(int(round(float(r.get("clicks_last_7d", 0)))), 0, 300)
-    st.session_state["inp_recency"] = clamp(int(round(float(r.get("last_active_recency", DEPLOY_D)))), 0, DEPLOY_D)
-    st.session_state["inp_rel_score"] = clamp(round(float(r.get("relative_score_z", 0.0)), 2), -3.0, 3.0)
-    st.session_state["inp_rel_clicks"] = clamp(round(float(r.get("relative_clicks", 1.0)), 2), 0.0, 10.0)
-    st.session_state["inp_rel_active"] = clamp(round(float(r.get("relative_active_days", 1.0)), 2), 0.0, 5.0)
-    due = clamp(int(round(float(r.get("n_assessments_due", 1)))), 0, 10)
-    sub = clamp(int(round(float(r.get("n_submitted", 0)))), 0, 10)
-    st.session_state["inp_due"] = due
-    st.session_state["inp_sub"] = min(sub, due) if due > 0 else sub
-    st.session_state["inp_score"] = clamp(int(round(float(r.get("score_mean", 0)))), 0, 100)
+    v = _sample_row_to_inputs(SAMPLE_STUDENTS.iloc[idx])
+    st.session_state["inp_auto_rel"] = True
+    rc, ra, rz = compute_relative_features(
+        v["code_module"], v["code_presentation"], v["total_clicks"], v["active_days"], v["score_mean"]
+    )
+    st.session_state["inp_age"] = v["age_band_ord"]
+    st.session_state["inp_gender"] = "Nam" if v["gender"] == "M" else "Nữ"
+    st.session_state["inp_disability"] = "Có" if v["disability"] == "Y" else "Không"
+    st.session_state["inp_edu"] = v["highest_education_ord"]
+    st.session_state["inp_imd"] = v["imd_band_ord"]
+    st.session_state["inp_prev"] = v["num_of_prev_attempts"]
+    st.session_state["inp_credits"] = v["studied_credits"]
+    st.session_state["inp_reg"] = v["date_registration"]
+    st.session_state["inp_module"] = v["code_module"]
+    st.session_state["inp_pres"] = v["code_presentation"]
+    st.session_state["inp_clicks"] = v["total_clicks"]
+    st.session_state["inp_active"] = v["active_days"]
+    st.session_state["inp_clicks7"] = v["clicks_last_7d"]
+    st.session_state["inp_recency"] = v["last_active_recency"]
+    st.session_state["inp_rel_score"] = clamp(round(rz, 2), BOUNDS["rel_score_lo"], BOUNDS["rel_score_hi"])
+    st.session_state["inp_rel_clicks"] = clamp(round(rc, 2), 0.0, BOUNDS["rel_clicks_hi"])
+    st.session_state["inp_rel_active"] = clamp(round(ra, 2), 0.0, BOUNDS["rel_active_hi"])
+    st.session_state["inp_due"] = v["n_assessments_due"]
+    st.session_state["inp_sub"] = v["n_submitted"]
+    st.session_state["inp_score"] = v["score_mean"]
 
 
 def init_session_state():
     d = default_widget_values()
     mapping = {
+        "inp_auto_rel": True,
         "inp_age": d["age_band_ord"],
         "inp_gender": "Nam" if d["gender"] == "M" else "Nữ",
         "inp_disability": "Có" if d["disability"] == "Y" else "Không",
@@ -323,58 +502,30 @@ def init_session_state():
 
 def build_form_row():
     """Dựng 1 dòng dữ liệu đầu vào từ st.session_state + trung vị cho các cột ẩn."""
-    row = dict(DEFS)
-    row["age_band_ord"] = int(st.session_state["inp_age"])
-    row["highest_education_ord"] = int(st.session_state["inp_edu"])
-    row["imd_band_ord"] = int(st.session_state["inp_imd"])
-    row["num_of_prev_attempts"] = int(st.session_state["inp_prev"])
-    row["studied_credits"] = int(st.session_state["inp_credits"])
-    row["date_registration"] = int(st.session_state["inp_reg"])
-    row["late_registration"] = 1 if row["date_registration"] > 0 else 0
-
-    total = float(st.session_state["inp_clicks"])
-    active = float(st.session_state["inp_active"])
-    row["total_clicks"] = total
-    row["active_days"] = active
-    row["clicks_last_7d"] = float(st.session_state["inp_clicks7"])
-    row["last_active_recency"] = float(st.session_state["inp_recency"])
-    row["relative_score_z"] = float(st.session_state["inp_rel_score"])
-    row["relative_clicks"] = float(st.session_state["inp_rel_clicks"])
-    row["relative_active_days"] = float(st.session_state["inp_rel_active"])
-
-    due = float(st.session_state["inp_due"])
-    sub = float(st.session_state["inp_sub"])
-    score = float(st.session_state["inp_score"])
-    row["n_assessments_due"] = due
-    row["n_submitted"] = sub
-    row["submission_rate"] = (sub / due) if due > 0 else 0.0
-    row["score_mean"] = score
-    row["weighted_score_mean"] = score if sub > 0 else 0.0
-    row["score_max"] = max(score, float(DEFS.get("score_max", score))) if sub > 0 else 0.0
-    row["score_min"] = min(score, float(DEFS.get("score_min", score))) if sub > 0 else 0.0
-
-    row["avg_clicks_per_active_day"] = total / max(active, 1.0)
-    row["regularity_ratio"] = active / max(float(DEPLOY_D), 1.0)
-    row["has_vle_activity"] = 1 if total > 0 else 0
-    scale = total / DEFAULT_TOTAL_CLICKS if DEFAULT_TOTAL_CLICKS > 0 else 1.0
-    for k in CLICK_BREAKDOWN_KEYS:
-        if k in DEFS:
-            row[k] = float(DEFS[k]) * scale
-
-    gender_code = "M" if st.session_state["inp_gender"] == "Nam" else "F"
-    dis_code = "Y" if st.session_state["inp_disability"] == "Có" else "N"
-    row["imd_x_logclicks"] = float(row["imd_band_ord"]) * float(np.log1p(total))
-    row["credits_x_clicks"] = float(row["studied_credits"]) * total
-    row["disability_x_active"] = (1.0 if dis_code == "Y" else 0.0) * active
-
-    full = {c: float(row.get(c, 0.0)) for c in SO_COLS}
-    full.update({
-        "gender": gender_code,
-        "disability": dis_code,
+    vals = {
+        "auto_relative": bool(st.session_state.get("inp_auto_rel", True)),
+        "age_band_ord": st.session_state["inp_age"],
+        "highest_education_ord": st.session_state["inp_edu"],
+        "imd_band_ord": st.session_state["inp_imd"],
+        "num_of_prev_attempts": st.session_state["inp_prev"],
+        "studied_credits": st.session_state["inp_credits"],
+        "date_registration": st.session_state["inp_reg"],
+        "total_clicks": st.session_state["inp_clicks"],
+        "active_days": st.session_state["inp_active"],
+        "clicks_last_7d": st.session_state["inp_clicks7"],
+        "last_active_recency": st.session_state["inp_recency"],
+        "relative_score_z": st.session_state["inp_rel_score"],
+        "relative_clicks": st.session_state["inp_rel_clicks"],
+        "relative_active_days": st.session_state["inp_rel_active"],
+        "n_assessments_due": st.session_state["inp_due"],
+        "n_submitted": st.session_state["inp_sub"],
+        "score_mean": st.session_state["inp_score"],
+        "gender": "M" if st.session_state["inp_gender"] == "Nam" else "F",
+        "disability": "Y" if st.session_state["inp_disability"] == "Có" else "N",
         "code_module": st.session_state["inp_module"],
         "code_presentation": st.session_state["inp_pres"],
-    })
-    return pd.DataFrame([full])
+    }
+    return pd.DataFrame([_build_row_from_inputs(vals)])
 
 
 def resolve_categorical(df):
@@ -421,6 +572,17 @@ def local_sensitivity(row_df):
                 r["submission_rate"] = float(r[feat].iloc[0]) / due if due > 0 else 0.0
         else:
             r[feat] = v0 * 1.20 if v0 > 0 else 1.0
+        if st.session_state.get("inp_auto_rel", True) and COHORT_STATS and feat in ("score_mean", "total_clicks", "active_days"):
+            rc_p, ra_p, rz_p = compute_relative_features(
+                str(r["code_module"].iloc[0]),
+                str(r["code_presentation"].iloc[0]),
+                float(r["total_clicks"].iloc[0]),
+                float(r["active_days"].iloc[0]),
+                float(r["score_mean"].iloc[0]),
+            )
+            r["relative_clicks"] = rc_p
+            r["relative_active_days"] = ra_p
+            r["relative_score_z"] = rz_p
         _, p_new_arr, _ = predict_students(r)
         delta = float(p_new_arr[0]) - base
         results.append((vi_name, delta))
@@ -489,29 +651,50 @@ with st.sidebar:
                 0, 9, key="inp_imd",
                 help="Chỉ số khu vực (không phải cá nhân): 0 = khu vực khó khăn nhất, 9 = ít khó khăn nhất.",
             )
-            st.number_input("Số lần đăng ký trước:", 0, 6, step=1, key="inp_prev", help="Số lần từng học lại học phần này trước đây.")
-            st.number_input("Số tín chỉ:", 30, 240, step=30, key="inp_credits", help="Tổng số tín chỉ đăng ký trong học kỳ.")
+            st.number_input("Số lần đăng ký trước:", 0, BOUNDS["prev_hi"], step=1, key="inp_prev", help="Số lần từng học lại học phần này trước đây.")
+            st.number_input("Số tín chỉ:", 30, BOUNDS["credits_hi"], step=30, key="inp_credits", help="Tổng số tín chỉ đăng ký trong học kỳ.")
             st.slider(
                 "Ngày đăng ký (so với khai giảng):",
-                -300, 30, key="inp_reg",
+                BOUNDS["reg_lo"], BOUNDS["reg_hi"], key="inp_reg",
                 help="Số ngày đăng ký trước/sau khai giảng (âm = đăng ký sớm trước khai giảng).",
             )
             st.selectbox("Học phần:", MODULES, key="inp_module", help="Mã học phần OULAD (AAA–GGG).")
             st.selectbox("Đợt học:", PRESENTATIONS, key="inp_pres", help="Đợt khai giảng (B = tháng 2, J = tháng 10).")
 
         with st.expander("2. Hoạt động online", expanded=True):
-            st.slider("Tổng số click VLE:", 0, 1500, step=10, key="inp_clicks", help=f"Tổng lượt tương tác học trực tuyến trong {DEPLOY_D} ngày đầu.")
-            st.slider("Số ngày hoạt động:", 0, DEPLOY_D, key="inp_active", help=f"Số ngày có truy cập VLE (tối đa {DEPLOY_D} ngày).")
-            st.slider("Click 7 ngày gần nhất:", 0, 300, key="inp_clicks7", help="Số lượt click trong 7 ngày cuối trước mốc đánh giá.")
-            st.slider("Số ngày từ lần hoạt động cuối:", 0, DEPLOY_D, key="inp_recency", help="Số ngày kể từ lần truy cập gần nhất (càng lớn càng vắng lâu).")
-            st.slider("Điểm tương đối so với lớp (z-score):", -3.0, 3.0, step=0.1, key="inp_rel_score", help="Độ lệch điểm so với bạn cùng lớp (0 = trung bình lớp).")
-            st.slider("Click tương đối so với lớp:", 0.0, 10.0, step=0.1, key="inp_rel_clicks", help="Tỉ lệ tổng click so với trung vị lớp (1.0 = ngang trung vị lớp).")
-            st.slider("Ngày hoạt động tương đối so với lớp:", 0.0, 5.0, step=0.1, key="inp_rel_active", help="Tỉ lệ số ngày hoạt động so với trung vị lớp (1.0 = ngang trung vị lớp).")
+            st.slider("Tổng số click VLE:", 0, BOUNDS["clicks_hi"], step=10, key="inp_clicks", help=f"Tổng lượt tương tác học trực tuyến trong {DEPLOY_D} ngày đầu.")
+            st.slider("Số ngày hoạt động:", 0, BOUNDS["active_hi"], key="inp_active", help=f"Số ngày có truy cập VLE (tối đa {DEPLOY_D} ngày).")
+            st.slider("Click 7 ngày gần nhất:", 0, BOUNDS["clicks7_hi"], key="inp_clicks7", help="Số lượt click trong 7 ngày cuối trước mốc đánh giá.")
+            st.slider("Số ngày từ lần hoạt động cuối:", 0, BOUNDS["recency_hi"], key="inp_recency", help="Số ngày kể từ lần truy cập gần nhất (càng lớn càng vắng lâu).")
 
         with st.expander("3. Học tập", expanded=True):
-            st.number_input("Số bài đến hạn:", 0, 10, step=1, key="inp_due", help=f"Số bài tập có hạn nộp trong {DEPLOY_D} ngày đầu.")
-            st.number_input("Số bài đã nộp:", 0, 10, step=1, key="inp_sub", help="Số bài tập sinh viên đã nộp tính đến mốc đánh giá.")
+            st.number_input("Số bài đến hạn:", 0, BOUNDS["due_hi"], step=1, key="inp_due", help=f"Số bài tập có hạn nộp trong {DEPLOY_D} ngày đầu.")
+            st.number_input("Số bài đã nộp:", 0, BOUNDS["sub_hi"], step=1, key="inp_sub", help="Số bài tập sinh viên đã nộp tính đến mốc đánh giá.")
             st.slider("Điểm trung bình:", 0, 100, key="inp_score", help="Điểm trung bình các bài tập đã nộp (thang 0–100).")
+
+        with st.expander("Nâng cao (Đặc trưng tương đối so với lớp)", expanded=False):
+            auto_rel = st.checkbox(
+                "Tự động tính từ số liệu trên",
+                key="inp_auto_rel",
+                help="Khi bật, app tự tính 3 chỉ số tương đối dựa trên học phần, đợt học và thống kê cohort_stats.json; tắt để nhập tay.",
+            )
+            if auto_rel and COHORT_STATS:
+                rc_a, ra_a, rz_a = compute_relative_features(
+                    st.session_state["inp_module"],
+                    st.session_state["inp_pres"],
+                    st.session_state["inp_clicks"],
+                    st.session_state["inp_active"],
+                    st.session_state["inp_score"],
+                )
+                st.caption(
+                    f"Đang tự tính: `z-score điểm = {rz_a:+.2f}`, "
+                    f"`click tương đối = {rc_a:.2f}x`, "
+                    f"`ngày HĐ tương đối = {ra_a:.2f}x`."
+                )
+            else:
+                st.slider("Điểm tương đối so với lớp (z-score):", BOUNDS["rel_score_lo"], BOUNDS["rel_score_hi"], step=0.1, key="inp_rel_score", help="Độ lệch điểm so với bạn cùng lớp (0 = trung bình lớp).")
+                st.slider("Click tương đối so với lớp:", 0.0, BOUNDS["rel_clicks_hi"], step=0.1, key="inp_rel_clicks", help="Tỉ lệ tổng click so với trung vị lớp (1.0 = ngang trung vị lớp).")
+                st.slider("Ngày hoạt động tương đối so với lớp:", 0.0, BOUNDS["rel_active_hi"], step=0.1, key="inp_rel_active", help="Tỉ lệ số ngày hoạt động so với trung vị lớp (1.0 = ngang trung vị lớp).")
     else:
         uploaded_file = st.file_uploader("Tải lên file CSV sinh viên", type=["csv"], help="File CSV cần đủ các cột đặc trưng đầu vào.")
         sp_path = ART_DIR / "sample_students.csv"
@@ -576,8 +759,13 @@ else:
     )
     st.markdown(card_html, unsafe_allow_html=True)
     st.markdown(band_line)
+    cal_label = (
+        "Sigmoid (Platt)"
+        if SUMMARY.get("calibration", {}).get("loai_hieu_chinh") == "sigmoid"
+        else "Isotonic Regression"
+    )
     st.caption(
-        "Ghi chú: Xác suất đã hiệu chỉnh bằng Isotonic Regression trên dữ liệu Open University, "
+        f"Ghi chú: Xác suất đã hiệu chỉnh bằng {cal_label} trên dữ liệu Open University, "
         "chỉ mang tính ước lượng dùng để xếp hạng ưu tiên, không phải dự báo chắc chắn cho từng cá nhân."
     )
 
@@ -608,7 +796,7 @@ with st.expander("Giải thích thuật ngữ"):
         "- **IMD (Index of Multiple Deprivation):** Chỉ số thiếu thốn của **khu vực** sinh sống tại Anh (0 = khu vực khó khăn nhất, 9 = ít khó khăn nhất), không phản ánh trực tiếp thu nhập cá nhân.\n"
         "- **Nhóm tuổi:** Dữ liệu OULAD chỉ cung cấp 3 nhóm tuổi (*Dưới 35*, *35–55*, *Trên 55*), không có số tuổi chính xác.\n"
         "- **Z-score (`relative_score_z`):** Độ lệch điểm của sinh viên so với trung bình lớp cùng môn/kỳ (`0` = ngang mức trung bình lớp).\n"
-        "- **Xác suất ước tính:** Xác suất thôi học sau hiệu chỉnh Isotonic Regression từ mô hình "
+        "- **Xác suất ước tính:** Xác suất thôi học sau hiệu chỉnh từ mô hình "
         f"`{BEST_MODEL_NAME}`, dùng để sắp xếp thứ tự ưu tiên hỗ trợ."
     )
 

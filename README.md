@@ -88,7 +88,7 @@ FINALEX/
 - **Mã SV:** 24AI024
 - **Môn học:** Machine Learning
 - **Lớp:** 24AI
-- **Giảng viên hướng dẫn:** Nguyễn Sĩ Thìn
+- **Giảng viên hướng dẫn:** TS.Nguyễn Sĩ Thìn
 
 ## Công cụ hỗ trợ
 

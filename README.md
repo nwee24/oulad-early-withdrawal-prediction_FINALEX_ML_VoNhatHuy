@@ -85,9 +85,10 @@ FINALEX/
 ## Thông tin tác giả
 
 - **Sinh viên thực hiện:** Võ Nhật Huy
-- **Môn học:** `[điền]`
-- **Lớp:** `[điền]`
-- **Giảng viên hướng dẫn:** `[điền]`
+- **Mã SV:** 24AI024
+- **Môn học:** Machine Learning
+- **Lớp:** 24AI
+- **Giảng viên hướng dẫn:** Nguyễn Sĩ Thìn
 
 ## Công cụ hỗ trợ
 

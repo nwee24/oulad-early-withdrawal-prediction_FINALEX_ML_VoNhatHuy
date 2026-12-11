@@ -34,9 +34,9 @@ CSS = (
     "<style>"
     'html, body, [data-testid="stAppViewContainer"] {'
     'font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;'
-    "color: #0F172A; background-color: #F8FAFC; font-size: 15px;}"
+    "font-size: 15px;}"
     ".block-container {padding-top: 1.4rem !important; padding-bottom: 2.5rem !important; max-width: 1180px !important;}"
-    '[data-testid="stSidebar"] {background-color: #FFFFFF !important; border-right: 1px solid #E2E8F0;}'
+    '[data-testid="stSidebar"] {border-right: 1px solid rgba(128, 128, 128, 0.22);}'
     "</style>"
 )
 st.markdown(CSS, unsafe_allow_html=True)
@@ -745,14 +745,14 @@ else:
     )
 
     card_html = (
-        '<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:24px 28px;margin-bottom:16px;">'
+        '<div style="background:rgba(128,128,128,0.08);border:1px solid rgba(128,128,128,0.26);border-radius:14px;padding:24px 28px;margin-bottom:16px;">'
         '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">'
         "<div>"
-        '<div style="font-size:13px;font-weight:700;color:#64748B;text-transform:uppercase;">Xác suất thôi học ước tính</div>'
-        f'<div style="font-size:48px;font-weight:800;color:#0F172A;line-height:1.1;">{p_cal*100:.1f}%</div>'
+        '<div style="font-size:13px;font-weight:700;color:inherit;opacity:0.72;text-transform:uppercase;">Xác suất thôi học ước tính</div>'
+        f'<div style="font-size:48px;font-weight:800;color:inherit;line-height:1.1;">{p_cal*100:.1f}%</div>'
         "</div>"
         '<div style="text-align:right;">'
-        '<div style="font-size:13px;font-weight:700;color:#64748B;text-transform:uppercase;margin-bottom:6px;">Mức rủi ro</div>'
+        '<div style="font-size:13px;font-weight:700;color:inherit;opacity:0.72;text-transform:uppercase;margin-bottom:6px;">Mức rủi ro</div>'
         f'<div style="display:inline-block;background:{lbl_bg};border:1.5px solid {lbl_border};color:{lbl_color};'
         f'padding:6px 18px;border-radius:24px;font-size:16px;font-weight:700;">{lbl_text}</div>'
         "</div></div></div>"

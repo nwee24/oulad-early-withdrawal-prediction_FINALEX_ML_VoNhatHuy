@@ -1,0 +1,16 @@
+﻿Hạng mục kiểm tra,Số lượng,Chi tiết,Cách xử lý trong pipeline
+Trùng dòng / trùng khóa [courses],0,"full_dup=0, key_dup=0 (trên 22 dòng)","Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date)"
+Trùng dòng / trùng khóa [assessments],0,"full_dup=0, key_dup=0 (trên 206 dòng)","Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date)"
+Trùng dòng / trùng khóa [studentInfo],0,"full_dup=0, key_dup=0 (trên 32,593 dòng)","Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date)"
+Trùng dòng / trùng khóa [studentRegistration],0,"full_dup=0, key_dup=0 (trên 32,593 dòng)","Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date)"
+Trùng dòng / trùng khóa [studentAssessment],0,"full_dup=0, key_dup=0 (trên 173,912 dòng)","Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date)"
+Trùng dòng / trùng khóa [vle],0,"full_dup=0, key_dup=0 (trên 6,364 dòng)","Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date)"
+Giá trị '?' trong imd_band,1111,1111/32593 dòng (3.41%),"Đổi '?' -> NaN ở imd_to_ord(), điền median trên tập Train"
+Giá trị '?' trong date_registration,45,45/32593 dòng,"pd.to_numeric(errors='coerce') -> NaN, loại ở lọc <= D hoặc điền median Train"
+Giá trị '?' trong date_unregistration,22521,Sinh viên không hủy học phần,Chuyển NaN (hợp lệ: date_unregistration.isna())
+Giá trị '?' trong studentAssessment.score,173,173/173912 bài nộp,"pd.to_numeric(errors='coerce') -> NaN, bỏ qua khi tính điểm TB"
+Nhãn Withdrawn nhưng thiếu date_unregistration,93,93/32593 lượt đăng ký (0.29%),"Giữ nguyên là thôi học (tỉ lệ rất nhỏ 0.29%), không sửa nhãn"
+Không phải Withdrawn nhưng có date_unregistration,9,9/32593 lượt đăng ký,Giữ nhãn final_result gốc; lọc mốc <= D theo date_unregistration
+Hủy trước/ngay ngày khai giảng (unreg <= 0),3097,3097 lượt hủy sớm,Tự động loại khỏi cohort khi yêu cầu date_unregistration > D
+Đăng ký muộn sau khai giảng (reg > 0),234,234 lượt,Giữ lại nếu reg <= D và đánh dấu cờ nhị phân late_registration
+"Điểm số ngoài khoảng hợp lệ [0, 100]",0,Kiểm tra score < 0 hoặc score > 100,"Không có giá trị lỗi ngoài [0, 100]"

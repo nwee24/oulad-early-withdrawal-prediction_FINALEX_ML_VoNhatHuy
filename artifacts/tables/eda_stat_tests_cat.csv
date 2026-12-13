@@ -1,0 +1,7 @@
+﻿Biến phân loại,Số nhóm,Chi2,dof,p-value,Liên quan tới thôi học (p<0.05)
+highest_education,5,202.22,4,1.25e-42,Có ý nghĩa
+imd_band,11,254.18,10,7.17e-49,Có ý nghĩa
+age_band,3,38.28,2,4.87e-09,Có ý nghĩa
+code_module,7,1024.43,6,4.65e-218,Có ý nghĩa
+gender,2,5.73,1,1.66e-02,Có ý nghĩa
+disability,2,109.12,1,1.53e-25,Có ý nghĩa

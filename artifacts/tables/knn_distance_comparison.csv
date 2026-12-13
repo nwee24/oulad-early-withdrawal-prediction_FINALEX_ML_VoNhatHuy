@@ -1,0 +1,5 @@
+﻿Cấu hình khoảng cách,Chuẩn hóa thang đo,CV F1 (OOF),CV F1 std,CV PR-AUC
+Euclidean (p=2) + Có StandardScaler,Có,0.3684,0.0106,0.3175
+Manhattan (p=1) + Có StandardScaler,Có,0.3792,0.0047,0.3239
+Cosine + Có StandardScaler,Có,0.3753,0.0105,0.3203
+Euclidean (p=2) + KHÔNG StandardScaler,Không,0.3264,0.0047,0.2334

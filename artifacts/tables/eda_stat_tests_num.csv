@@ -1,0 +1,15 @@
+﻿Đặc trưng,Median (y=0),Median (y=1),Spearman r,Pearson r,Mann-Whitney p-value,Khác biệt (p<0.05)
+total_clicks,188.0,144.0,-0.0791,-0.075,2.59e-39,Có ý nghĩa
+active_days,10.0,8.0,-0.0889,-0.0918,3.06e-49,Có ý nghĩa
+clicks_last_7d,27.0,16.0,-0.0849,-0.0715,4.63e-45,Có ý nghĩa
+last_active_recency,1.0,2.0,0.0637,0.0573,4.08e-26,Có ý nghĩa
+avg_clicks_per_active_day,18.667,17.125,-0.0433,-0.0383,6.47e-13,Có ý nghĩa
+score_mean,70.0,57.0,-0.1149,-0.0939,5.15e-81,Có ý nghĩa
+submission_rate,1.0,1.0,-0.0344,-0.0328,1.21e-08,Có ý nghĩa
+n_submitted,1.0,1.0,-0.0271,-0.0261,6.70e-06,Có ý nghĩa
+date_registration,-52.0,-58.0,-0.0397,-0.0461,4.36e-11,Có ý nghĩa
+studied_credits,60.0,60.0,0.0994,0.1035,4.37e-61,Có ý nghĩa
+imd_band_ord,4.0,4.0,-0.0343,-0.0345,1.34e-08,Có ý nghĩa
+relative_score_z,0.171,0.0,-0.1905,-0.2184,3.29e-219,Có ý nghĩa
+relative_clicks,1.007,0.72,-0.1249,-0.0895,2.28e-95,Có ý nghĩa
+relative_active_days,1.0,0.769,-0.1282,-0.1263,2.04e-100,Có ý nghĩa

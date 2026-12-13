@@ -1,0 +1,6 @@
+﻿Phân khúc / Kịch bản,Quy mô (trên N_test),Tỉ lệ thôi học thực tế,Hành động giữ chân đề xuất,Tác động tối ưu chi phí
+Mức Cao (Top 10%: >= 0.405),550/5496 (10.0%),48.7% (gấp 2.74x TB),Cố vấn gọi điện / gặp 1-1 ngay trong tuần 4; kiểm tra lý do vắng mặt & bài tập trễ,Tập trung nhân lực tư vấn trực tiếp vào đúng 10% sinh viên rủi ro cao nhất
+"Mức Trung bình (20%: [0.213, 0.405))",1099/5496 (20.0%),25.8% (gấp 1.45x TB),"Gửi email/thông báo tự động nhắc hạn bài tập, gợi ý tài liệu & giờ trợ giảng","Can thiệp bán tự động chi phí thấp, theo dõi chuyển biến sau 1–2 tuần"
+Mức Thấp (70%: < 0.213),3847/5496 (70.0%),11.1%,Chỉ theo dõi định kỳ qua hệ thống cảnh báo trên LMS,Giảm 70% khối lượng rà soát thủ công cho đội ngũ cố vấn
+Ngân sách hẹp: Top 5% (k=274),274/5496 (5.0%),54.4% (Lift = 3.06x),"Khi chỉ đủ nhân sự gọi 5% lớp, gọi theo danh sách xếp hạng giảm dần trên web",Hiệu quả bắt trúng cao gấp 3.06 lần so với gọi ngẫu nhiên (17.8%)
+Hành vi Cụm 0 vs Cụm 1 (K-Means) & Top đặc trưng,Cụm 0: 6570 SV train,Cụm 0: 20.8% vs Cụm 1: 13.9%,"Kích hoạt thói quen vào LMS sớm cho Cụm 0 (TB 151 click, 6.8 ngày); ưu tiên hỗ trợ dựa trên (relative_score_z, code_module_BBB, weighted_score_mean)",Chuyển từ hỗ trợ dàn trải sang can thiệp đúng điểm nghẽn học tập từng môn

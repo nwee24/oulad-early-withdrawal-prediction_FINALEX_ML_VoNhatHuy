@@ -154,3 +154,85 @@
 | relative_score_z | Điểm tương đối (z-score) | -0.1000 | 0.6600 | Tăng → giảm rủi ro | 1.0000 | 0.0000 | 0.0000 | -6.5513 |
 | relative_clicks | Click tương đối so với lớp | 0.5400 | 1.7700 | Tăng → giảm rủi ro | 1.0000 | 0.0000 | 0.0000 | -1.7273 |
 | relative_active_days | Ngày HĐ tương đối so với lớp | 0.5700 | 1.5500 | Tăng → giảm rủi ro | 1.0000 | 0.0000 | 0.0000 | -3.3987 |
+
+## 12. Kiểm toán chất lượng dữ liệu gốc (`data_quality_audit.csv`)
+| Hạng mục kiểm tra | Số lượng | Chi tiết | Cách xử lý trong pipeline |
+| --- | --- | --- | --- |
+| Trùng dòng / trùng khóa [courses] | 0 | full_dup=0, key_dup=0 (trên 22 dòng) | Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date) |
+| Trùng dòng / trùng khóa [assessments] | 0 | full_dup=0, key_dup=0 (trên 206 dòng) | Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date) |
+| Trùng dòng / trùng khóa [studentInfo] | 0 | full_dup=0, key_dup=0 (trên 32,593 dòng) | Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date) |
+| Trùng dòng / trùng khóa [studentRegistration] | 0 | full_dup=0, key_dup=0 (trên 32,593 dòng) | Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date) |
+| Trùng dòng / trùng khóa [studentAssessment] | 0 | full_dup=0, key_dup=0 (trên 173,912 dòng) | Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date) |
+| Trùng dòng / trùng khóa [vle] | 0 | full_dup=0, key_dup=0 (trên 6,364 dòng) | Không có bản ghi trùng khóa; studentVle cộng dồn sum_click theo (KEYS, date) |
+| Giá trị '?' trong imd_band | 1111 | 1111/32593 dòng (3.41%) | Đổi '?' -> NaN ở imd_to_ord(), điền median trên tập Train |
+| Giá trị '?' trong date_registration | 45 | 45/32593 dòng | pd.to_numeric(errors='coerce') -> NaN, loại ở lọc <= D hoặc điền median Train |
+| Giá trị '?' trong date_unregistration | 22521 | Sinh viên không hủy học phần | Chuyển NaN (hợp lệ: date_unregistration.isna()) |
+| Giá trị '?' trong studentAssessment.score | 173 | 173/173912 bài nộp | pd.to_numeric(errors='coerce') -> NaN, bỏ qua khi tính điểm TB |
+| Nhãn Withdrawn nhưng thiếu date_unregistration | 93 | 93/32593 lượt đăng ký (0.29%) | Giữ nguyên là thôi học (tỉ lệ rất nhỏ 0.29%), không sửa nhãn |
+| Không phải Withdrawn nhưng có date_unregistration | 9 | 9/32593 lượt đăng ký | Giữ nhãn final_result gốc; lọc mốc <= D theo date_unregistration |
+| Hủy trước/ngay ngày khai giảng (unreg <= 0) | 3097 | 3097 lượt hủy sớm | Tự động loại khỏi cohort khi yêu cầu date_unregistration > D |
+| Đăng ký muộn sau khai giảng (reg > 0) | 234 | 234 lượt | Giữ lại nếu reg <= D và đánh dấu cờ nhị phân late_registration |
+| Điểm số ngoài khoảng hợp lệ [0, 100] | 0 | Kiểm tra score < 0 hoặc score > 100 | Không có giá trị lỗi ngoài [0, 100] |
+
+## 13. Thống kê mô tả EDA (`eda_descriptive_stats.csv`)
+| Đặc trưng | N | Mean | Median | Std | Q1 | Q3 | IQR | Skewness |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| total_clicks | 27515 | 282.26 | 179.00 | 338.13 | 68.0000 | 376.00 | 308.00 | 3.4440 |
+| active_days | 27515 | 10.9540 | 10.0000 | 7.4100 | 5.0000 | 16.0000 | 11.0000 | 0.5280 |
+| clicks_last_7d | 27515 | 58.5640 | 25.0000 | 92.4640 | 2.0000 | 77.0000 | 75.0000 | 4.1500 |
+| last_active_recency | 27515 | 3.4810 | 2.0000 | 5.0500 | 0.0000 | 4.0000 | 4.0000 | 2.2930 |
+| avg_clicks_per_active_day | 27515 | 21.5000 | 18.3750 | 15.9100 | 11.0000 | 28.5000 | 17.5000 | 2.0650 |
+| score_mean | 27515 | 53.0100 | 68.0000 | 37.2240 | 0.0000 | 83.0000 | 83.0000 | -0.5010 |
+| submission_rate | 27515 | 0.7270 | 1.0000 | 0.4440 | 0.0000 | 1.0000 | 1.0000 | -1.0210 |
+| n_submitted | 27515 | 0.7620 | 1.0000 | 0.4960 | 0.0000 | 1.0000 | 1.0000 | -0.3960 |
+| date_registration | 27515 | -66.4690 | -53.0000 | 47.5070 | -95.0000 | -29.0000 | 66.0000 | -1.0420 |
+| studied_credits | 27515 | 76.3240 | 60.0000 | 38.2410 | 60.0000 | 90.0000 | 30.0000 | 1.7480 |
+| imd_band_ord | 27515 | 4.1400 | 4.0000 | 2.8780 | 2.0000 | 7.0000 | 5.0000 | 0.1360 |
+| relative_score_z | 27515 | 0.0000 | 0.0930 | 0.9050 | -0.0950 | 0.6190 | 0.7140 | -1.4770 |
+| relative_clicks | 27515 | 1.3290 | 0.9510 | 1.6550 | 0.4410 | 1.6920 | 1.2520 | 6.9450 |
+| relative_active_days | 27515 | 1.0530 | 1.0000 | 0.7090 | 0.5000 | 1.4670 | 0.9670 | 1.1230 |
+
+## 14. Tương quan & Kiểm định giả thuyết Mann-Whitney U (`eda_stat_tests_num.csv`)
+| Đặc trưng | Median (y=0) | Median (y=1) | Spearman r | Pearson r | Mann-Whitney p-value | Khác biệt (p<0.05) |
+| --- | --- | --- | --- | --- | --- | --- |
+| total_clicks | 188.00 | 144.00 | -0.0791 | -0.0750 | 0.0000 | Có ý nghĩa |
+| active_days | 10.0000 | 8.0000 | -0.0889 | -0.0918 | 0.0000 | Có ý nghĩa |
+| clicks_last_7d | 27.0000 | 16.0000 | -0.0849 | -0.0715 | 0.0000 | Có ý nghĩa |
+| last_active_recency | 1.0000 | 2.0000 | 0.0637 | 0.0573 | 0.0000 | Có ý nghĩa |
+| avg_clicks_per_active_day | 18.6670 | 17.1250 | -0.0433 | -0.0383 | 0.0000 | Có ý nghĩa |
+| score_mean | 70.0000 | 57.0000 | -0.1149 | -0.0939 | 0.0000 | Có ý nghĩa |
+| submission_rate | 1.0000 | 1.0000 | -0.0344 | -0.0328 | 0.0000 | Có ý nghĩa |
+| n_submitted | 1.0000 | 1.0000 | -0.0271 | -0.0261 | 0.0000 | Có ý nghĩa |
+| date_registration | -52.0000 | -58.0000 | -0.0397 | -0.0461 | 0.0000 | Có ý nghĩa |
+| studied_credits | 60.0000 | 60.0000 | 0.0994 | 0.1035 | 0.0000 | Có ý nghĩa |
+| imd_band_ord | 4.0000 | 4.0000 | -0.0343 | -0.0345 | 0.0000 | Có ý nghĩa |
+| relative_score_z | 0.1710 | 0.0000 | -0.1905 | -0.2184 | 0.0000 | Có ý nghĩa |
+| relative_clicks | 1.0070 | 0.7200 | -0.1249 | -0.0895 | 0.0000 | Có ý nghĩa |
+| relative_active_days | 1.0000 | 0.7690 | -0.1282 | -0.1263 | 0.0000 | Có ý nghĩa |
+
+## 15. Kiểm định Chi-square biến phân loại (`eda_stat_tests_cat.csv`)
+| Biến phân loại | Số nhóm | Chi2 | dof | p-value | Liên quan tới thôi học (p<0.05) |
+| --- | --- | --- | --- | --- | --- |
+| highest_education | 5 | 202.22 | 4 | 0.0000 | Có ý nghĩa |
+| imd_band | 11 | 254.18 | 10 | 0.0000 | Có ý nghĩa |
+| age_band | 3 | 38.2800 | 2 | 0.0000 | Có ý nghĩa |
+| code_module | 7 | 1024.43 | 6 | 0.0000 | Có ý nghĩa |
+| gender | 2 | 5.7300 | 1 | 0.0166 | Có ý nghĩa |
+| disability | 2 | 109.12 | 1 | 0.0000 | Có ý nghĩa |
+
+## 16. Đối chiếu khoảng cách cho KNN (`knn_distance_comparison.csv`)
+| Cấu hình khoảng cách | Chuẩn hóa thang đo | CV F1 (OOF) | CV F1 std | CV PR-AUC |
+| --- | --- | --- | --- | --- |
+| Euclidean (p=2) + Có StandardScaler | Có | 0.3684 | 0.0106 | 0.3175 |
+| Manhattan (p=1) + Có StandardScaler | Có | 0.3792 | 0.0047 | 0.3239 |
+| Cosine + Có StandardScaler | Có | 0.3753 | 0.0105 | 0.3203 |
+| Euclidean (p=2) + KHÔNG StandardScaler | Không | 0.3264 | 0.0047 | 0.2334 |
+
+## 17. Chiến lược giữ chân sinh viên & Tối ưu chi phí (`business_strategy.csv`)
+| Phân khúc / Kịch bản | Quy mô (trên N_test) | Tỉ lệ thôi học thực tế | Hành động giữ chân đề xuất | Tác động tối ưu chi phí |
+| --- | --- | --- | --- | --- |
+| Mức Cao (Top 10%: >= 0.405) | 550/5496 (10.0%) | 48.7% (gấp 2.74x TB) | Cố vấn gọi điện / gặp 1-1 ngay trong tuần 4; kiểm tra lý do vắng mặt & bài tập trễ | Tập trung nhân lực tư vấn trực tiếp vào đúng 10% sinh viên rủi ro cao nhất |
+| Mức Trung bình (20%: [0.213, 0.405)) | 1099/5496 (20.0%) | 25.8% (gấp 1.45x TB) | Gửi email/thông báo tự động nhắc hạn bài tập, gợi ý tài liệu & giờ trợ giảng | Can thiệp bán tự động chi phí thấp, theo dõi chuyển biến sau 1–2 tuần |
+| Mức Thấp (70%: < 0.213) | 3847/5496 (70.0%) | 11.1% | Chỉ theo dõi định kỳ qua hệ thống cảnh báo trên LMS | Giảm 70% khối lượng rà soát thủ công cho đội ngũ cố vấn |
+| Ngân sách hẹp: Top 5% (k=274) | 274/5496 (5.0%) | 54.4% (Lift = 3.06x) | Khi chỉ đủ nhân sự gọi 5% lớp, gọi theo danh sách xếp hạng giảm dần trên web | Hiệu quả bắt trúng cao gấp 3.06 lần so với gọi ngẫu nhiên (17.8%) |
+| Hành vi Cụm 0 vs Cụm 1 (K-Means) & Top đặc trưng | Cụm 0: 6570 SV train | Cụm 0: 20.8% vs Cụm 1: 13.9% | Kích hoạt thói quen vào LMS sớm cho Cụm 0 (TB 151 click, 6.8 ngày); ưu tiên hỗ trợ dựa trên (relative_score_z, code_module_BBB, weighted_score_mean) | Chuyển từ hỗ trợ dàn trải sang can thiệp đúng điểm nghẽn học tập từng môn |
